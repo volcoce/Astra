@@ -48,3 +48,47 @@ Astrological orbs and editorial conventions are not astronomical constants. The 
 ## Validation and release boundary
 
 R1 requires Rust tests for bounds, nonfinite values, identifiers, unknown birth times and parity with R0. Retain the R0 workflow and its 76,685 numerical comparisons. Historical B6 remains unchanged. R1 was originally a stacked PR targeting R0, to be retargeted to `main` and revalidated after the R0 merge; this is historical workflow context, **not an instruction to reopen a merged branch**. No accuracy or performance certification is implied by these prototype tests.
+
+## Draft natal request handshake for #53
+
+This is a test-only proposal for the first input boundary. Acceptance depends on
+[capability validation](https://github.com/volcoce/Astra/issues/52). No provider
+is registered. No new ABI, serialized production format or automatic fallback
+is introduced. The [test oracle](../tests/natal-request-contract.test.mjs)
+exercises this proposal with synthetic requests and host civil-time resolution.
+
+A provider would advertise exact schema IDs in `versions` and operation names
+in `capabilities`. The client requires `astra.natal.request/1` on both sides
+and a subset of the advertised operations. Reject an unknown schema with
+`UNSUPPORTED_SCHEMA`. Never silently downgrade or retry with another engine.
+
+All fields below are required. Additional fields are rejected. After checking
+the record and schema, validate in the following order.
+
+| Field | Accepted values | Failure |
+| --- | --- | --- |
+| Record | Object with exactly the listed keys, including `schema` | `INVALID_REQUEST` |
+| schema | Literal `astra.natal.request/1` | `UNSUPPORTED_SCHEMA` |
+| utcMs | Safe integer Unix milliseconds inside the inclusive R1 UTC interval | `INVALID_INSTANT` or `OUTSIDE_UTC_DOMAIN` |
+| timeQuality | `exactUtc` or `estimatedLocalNoon` | `INVALID_TIME_QUALITY` |
+| latitudeDeg, longitudeDeg | Finite numbers within GeoPosition bounds, north/east positive | `INVALID_LOCATION` |
+| zodiac | `tropical` or `sidereal` | `INVALID_OPTIONS` |
+| houseSystem | `null`, `whole`, `equal` or `placidus` | `INVALID_OPTIONS` |
+| natalContacts | Boolean, applies to the requested bodies | `INVALID_OPTIONS` |
+| bodies | Nonempty array of unique Body IDs, no angles | `INVALID_BODIES` |
+
+The host resolves IANA dates and ambiguous times before sending the request.
+An unknown time uses noon in the birthplace zone with `estimatedLocalNoon`.
+Reject any requested house system or natal contacts involving the Moon in
+that case with `BIRTH_TIME_REQUIRED`. A lunar position at estimated noon
+retains that qualification. Require `positions` for every request, `houses`
+for non-null houseSystem, and `natalContacts` when true. A missing operation
+returns `UNSUPPORTED_CAPABILITY`. The test success record contains only
+`orderedBodies` in BODY_IDS order and the original `timeQuality`.
+
+Input acceptance does not guarantee calculability. In particular polar
+availability is a provider result. The [validity envelope](rust-astronomical-envelope.md)
+still applies. Result schemas, provenance, uncertainty, event and transit
+windows, native conformance and parity remain open in
+[#53](https://github.com/volcoce/Astra/issues/53). Keep the existing JavaScript
+API and scalar ABI v1 until a reviewed adapter replaces them.
