@@ -2124,6 +2124,41 @@ if __name__ == '__main__':
             restored=page.evaluate("JSON.parse(localStorage.getItem('astra-public-v1'))")
             for key in ('profile','journal','journalDrafts','calendarEvents','appearance','elementPalette'):
                 assert restored[key]==backup[key],key
+            # Traverse more than the former 30-entry cap on a synthetic, profile-free backup.
+            notes={(date(2024,2,29)+timedelta(days=i)).isoformat():{
+                'note':f'Création {i}', 'tags':['creation' if i%2 else 'repos'], 'mood':3
+            } for i in range(32)}
+            fixture={'format':'astra-public-v1','journal':notes}
+            page.once('dialog', lambda dialog: dialog.accept())
+            page.locator('#importFile').set_input_files({
+                'name':'journal.json','mimeType':'application/json','buffer':json.dumps(fixture).encode()})
+            page.wait_for_function("() => Object.keys(JSON.parse(localStorage.getItem('astra-public-v1')).journal).length===32")
+            page.keyboard.press('Escape')
+            page.set_viewport_size({'width':320,'height':730})
+            page.locator('[data-tab="today"]').click()
+            page.locator('[data-goto="journal"]').click()
+            page.locator('#journalNote').fill('Brouillon privé')
+            page.locator('[data-journal-history]').click()
+            expect(page.locator('#journalSearch')).to_be_focused()
+            expect(page.locator('#journalCount')).to_have_text('Notes 1 à 10 sur 32')
+            for _ in range(3):
+                page.locator('[data-journal-page="1"]').press('Enter')
+                expect(page.locator('#journalCount')).to_be_focused()
+            expect(page.locator('.history-item')).to_have_count(2)
+            expect(page.locator('[data-journal-page="1"]')).to_be_disabled()
+            page.locator('#journalSearch').fill('CREATION')
+            page.locator('#journalTheme').select_option('repos')
+            expect(page.locator('#journalCount')).to_have_text('Notes 1 à 10 sur 16')
+            page.locator('#journalSearch').fill('Brouillon')
+            expect(page.locator('.history-item')).to_have_count(0)
+            page.locator('[data-journal-reset]').click()
+            expect(page.locator('#journalTheme')).to_have_value('')
+            page.locator('#journalSearch').fill('29/02/2024')
+            expect(page.locator('.history-item')).to_have_count(1)
+            page.locator('.history-item [data-day="2024-02-29"]').click()
+            expect(page.locator('#journalEditorTitle')).to_be_focused()
+            expect(page.locator('#journalNote')).to_have_value('Création 0')
+            assert page.evaluate("Object.values(JSON.parse(localStorage.getItem('astra-public-v1')).journalDrafts).some(d=>d.note==='Brouillon privé')")
             assert not errors, errors
             print('UI Android adaptive: 320–1280 px, Galaxy A15, IME, Android Back, natal and journal: OK')
     finally:

@@ -229,7 +229,9 @@
   let journalOrigin=null;
   let calendarInterval = null; // Only shown when a multi-day event bar is selected.
   let transitRange='all';
-  let result = null, error='', busy=false, calcToken=0, openDetail=null, journalDraft=null, journalDraftDate='', searchTerm='';
+  let result = null, error='', busy=false, calcToken=0, openDetail=null, journalDraft=null, journalDraftDate='';
+  const journalPageSize=10;
+  let searchTerm='',journalTheme='',journalPage=0;
   // Non-persisted form state. Only a selected city can supply coordinates/timezone.
   let birthDraft=null;
   let placeSearch={options:[],selected:null,loading:false,error:'',needFold:false,requestId:0,open:false,active:-1};
@@ -403,6 +405,7 @@
     routeScrollPositions.clear();
     pendingRouteScroll = null;
     journalDraft = null;
+    searchTerm='';journalTheme='';journalPage=0;
     personalDrafts.clear();
     birthDraft = null;
     placeSearch = {options:[],selected:null,loading:false,error:'',needFold:false,requestId:placeSearch.requestId+1,open:false,active:-1};
@@ -1174,25 +1177,73 @@
     const average=k=>{const scores=items.map(v=>v[k]).filter(v=>Number.isInteger(v));return scores.length?(scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1):'–';};
     return `<div class="insights"><div><b>${items.length}</b><span>jours notés</span></div><div><b>${average('mood')}/5</b><span>humeur moyenne</span></div><div><b>${average('energy')}${average('energy')==='–'?'':'/5'}</b><span>énergie moyenne</span></div></div><p class="tiny">Statistiques descriptives des notes saisies, sans déduction causale à partir des transits.</p>`;
   }
-  function journalHistory(){
-    const history=Object.entries(state.journal).sort((a,b)=>b[0].localeCompare(a[0])).filter(([day,item])=>!searchTerm||`${day} ${item.note} ${(item.tags||[]).map(t=>themes[t]).join(' ')}`.toLocaleLowerCase('fr').includes(searchTerm.toLocaleLowerCase('fr'))).slice(0,30);
-    return history.map(([day,item])=>`<div class="history-item"><b>${safe(day)} · humeur ${item.mood}/5</b>${item.energy?` <small>· énergie ${item.energy}/5</small>`:''}<p>${safe(item.note)}</p>${(item.tags||[]).map(t=>`<span class="tag-outline small-tag">${safe(themes[t]||t)}</span>`).join('')}<button data-day="${day}">Consulter</button></div>`).join('')||'<p class="muted">Aucune note correspondante.</p>';
+  function journalKey(text){
+    return text.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('fr').replaceAll('œ','oe');
   }
-  function updateJournalSearch(value){
-    searchTerm=value.trim().slice(0,100);
-    const results=$('journalHistoryResults');if(results)results.innerHTML=journalHistory();
+  function journalResults(){
+    const query=journalKey(searchTerm.trim());
+    const days=Object.keys(state.journal).filter(day=>{
+      const item=state.journal[day],tags=item.tags||[];
+      if(journalTheme&&!tags.includes(journalTheme))return false;
+      if(!query)return true;
+      const date=day.split('-').reverse().join('/');
+      return journalKey(`${day} ${date} ${item.note} ${tags.map(t=>themes[t]).join(' ')}`).includes(query);
+    }).sort().reverse();
+    const count=days.length;
+    journalPage=Math.max(0,Math.min(journalPage,Math.ceil(count/journalPageSize)-1));
+    const start=journalPage*journalPageSize,end=Math.min(start+journalPageSize,count);
+    const status=count>journalPageSize?`Notes ${start+1} à ${end} sur ${count}`:
+      count===1?'1 note':count?`${count} notes`:searchTerm.trim()||journalTheme?'Aucune note correspondante.':'Aucune note enregistrée.';
+    const entries=days.slice(start,end).map(day=>{
+      const item=state.journal[day],date=validRouteDay(day)?displayDate(day):day;
+      const tags=(item.tags||[]).map(t=>`<span class="tag-outline small-tag">${safe(themes[t]||t)}</span>`).join('');
+      return `<div class="history-item"><b>${safe(date)}</b>
+        <p class="muted">Humeur ${item.mood}/5${item.energy?` · Énergie ${item.energy}/5`:''}</p>
+        <p>${safe(item.note)}</p>${tags}
+        <button type="button" class="ghost" data-day="${safe(day)}" aria-label="Consulter la note du ${safe(date)}">Consulter</button></div>`;
+    }).join('');
+    const pages=count>journalPageSize?`<div class="actions">
+      <button type="button" class="ghost" data-journal-page="-1" ${start?'':'disabled'}>Plus récentes</button>
+      <button type="button" class="ghost" data-journal-page="1" ${end<count?'':'disabled'}>Plus anciennes</button></div>`:'';
+    return {status,html:pages+entries};
+  }
+  function journalHistory(){
+    const {status,html}=journalResults();
+    const options=Object.entries(themes).map(([code,label])=>
+      `<option value="${code}" ${code===journalTheme?'selected':''}>${safe(label)}</option>`).join('');
+    return `<section class="card astra-reading-card astra-journal-history" aria-labelledby="journalHistoryTitle">
+      <h2 class="card-title" id="journalHistoryTitle">Historique</h2>
+      <div class="field"><label for="journalSearch">Rechercher dans mes notes</label>
+        <input id="journalSearch" type="search" maxlength="100" value="${safe(searchTerm)}" placeholder="Mot-clé, date ou thème"></div>
+      <div class="field"><label for="journalTheme">Thème de la journée</label>
+        <select id="journalTheme"><option value="">Tous les thèmes</option>${options}</select></div>
+      <button type="button" class="subnav" data-journal-reset="1">Effacer les filtres</button>
+      <p id="journalCount" role="status" aria-atomic="true" tabindex="-1">${status}</p>
+      <div id="journalHistoryResults">${html}</div></section>`;
+  }
+  function updateJournalHistory(step=0){
+    searchTerm=$('journalSearch').value.slice(0,100);
+    journalTheme=$('journalTheme').value;
+    journalPage=step?journalPage+step:0;
+    const {status,html}=journalResults();
+    $('journalCount').textContent=status;
+    $('journalHistoryResults').innerHTML=html;
+    if(step){
+      $('journalCount').focus({preventScroll:true});
+      $('journalCount').scrollIntoView({block:'start'});
+    }
   }
   function journal() {
     initDraft();
     const d=journalDraft;
-    return '<button type="button" class="astra-journal-back" data-journal-return="1">← Retour à '+(journalOrigin?.tab==='calendar'?'Calendrier':'Ce jour')+'</button>'+header('Mon journal')+'<div class="astra-section-stack" aria-label="Sections du journal">'+
-      `<section class="card astra-reading-card astra-journal-editor astra-card--emphasis" aria-labelledby="journalEditorTitle"><h2 class="card-title" id="journalEditorTitle">${safe(displayDate(selected))}</h2><div class="actions"><button class="ghost" data-offset="-1">Jour précédent</button><button class="ghost" data-offset="1">Jour suivant</button></div>`+
+    return '<button type="button" class="astra-journal-back" data-journal-return="1">← Retour à '+(journalOrigin?.tab==='calendar'?'Calendrier':'Ce jour')+'</button>'+header('Mon journal')+'<button type="button" class="subnav" data-journal-history="1">Voir l’historique ↓</button><div class="astra-section-stack" aria-label="Sections du journal">'+
+      `<section class="card astra-reading-card astra-journal-editor astra-card--emphasis" aria-labelledby="journalEditorTitle"><h2 class="card-title" id="journalEditorTitle" tabindex="-1">${safe(displayDate(selected))}</h2><div class="actions"><button class="ghost" data-offset="-1">Jour précédent</button><button class="ghost" data-offset="1">Jour suivant</button></div>`+
       `<div class="field"><label>Comment tu te sens ?</label><div class="mood-row" role="group" aria-label="Évaluer son humeur sur cinq niveaux">${[1,2,3,4,5].map(n=>`<button type="button" data-mood="${n}" aria-pressed="${d.mood===n}" aria-label="Humeur ${n} sur 5" class="mood ${d.mood===n?'on':''}"><span class="mood-symbol" aria-hidden="true">${moodSymbols[n]}</span><span>${['','Très bas','Bas','Moyen','Bien','Très bien'][n]}</span></button>`).join('')}</div></div>`+
       `<div class="field"><label for="energyRange">Ton énergie · <output id="energyValue">${d.energy}/5</output></label><input id="energyRange" type="range" min="1" max="5" value="${d.energy}" step="1"></div>`+
       `<fieldset class="tags-field"><legend>Thèmes de la journée (facultatif)</legend><div class="tag-buttons">${Object.entries(themes).map(([code,label])=>`<button type="button" data-tag="${code}" aria-pressed="${d.tags.includes(code)}" class="tag-button ${d.tags.includes(code)?'on':''}">${label}</button>`).join('')}</div></fieldset>`+
       `<div class="field"><label for="journalNote">Quelques mots sur ta journée</label><textarea id="journalNote" maxlength="10000" spellcheck="true" placeholder="Qu’as-tu vécu ou ressenti aujourd’hui ?">${safe(d.note)}</textarea></div><button class="primary full" data-save="1">Enregistrer ma journée</button>${state.journal[selected]?'<button class="subnav danger" data-delete-note="1">Supprimer cette note</button>':''}</section>`+
       `<section class="card astra-reading-card astra-journal-summary" aria-labelledby="journalSummaryTitle"><h2 class="card-title" id="journalSummaryTitle">Ton mois en chiffres</h2>${summary()}</section>`+
-      `<section class="card astra-reading-card astra-journal-history" aria-labelledby="journalHistoryTitle"><h2 class="card-title" id="journalHistoryTitle">Historique</h2><div class="field"><label for="journalSearch">Rechercher dans mes notes</label><input id="journalSearch" type="search" value="${safe(searchTerm)}" placeholder="Mot-clé, date ou thème"></div><div id="journalHistoryResults">${journalHistory()}</div></section></div>`;
+      journalHistory()+'</div>';
   }
   const zodiacSymbols=['♈','♉','♊','♋','♌','♍','♎','♏','♐','♑','♒','♓'];
   const zodiacNames=['Bélier','Taureau','Gémeaux','Cancer','Lion','Vierge',
@@ -1954,8 +2005,12 @@
       if(dlg?.showModal&&!dlg.open)dlg.showModal();
     }
     if(pendingDayFocus){
-      const dayButton=$('app').querySelector('[data-day="'+pendingDayFocus+'"]');
-      if(dayButton){dayButton.focus({preventScroll:true});if(!busy)pendingDayFocus=null;}
+      const dayButton=activeTab==='journal'?$('journalEditorTitle'):$('app').querySelector('[data-day="'+pendingDayFocus+'"]');
+      if(dayButton){
+        dayButton.focus({preventScroll:true});
+        if(activeTab==='journal')dayButton.scrollIntoView({block:'start'});
+        if(!busy)pendingDayFocus=null;
+      }
     }
     if(pendingPageFocus){
       const pageHeading=$('app').querySelector('h1.page-title');
@@ -2479,6 +2534,16 @@
       selected=isoDay(month);calendarInterval=null;calendarSheet=false;
       personalEditor=null;openDetail=null;refresh();writeBrowserRoute('replace');return;
     }
+    if(a.journalHistory||a.journalReset){
+      if(a.journalReset){
+        $('journalSearch').value='';$('journalTheme').value='';
+        updateJournalHistory();
+      }
+      $('journalSearch').focus({preventScroll:true});
+      $('journalHistoryTitle').scrollIntoView({block:'start'});
+      return;
+    }
+    if(a.journalPage){updateJournalHistory(Number(a.journalPage));return;}
     if(a.day){
       calendarInterval=null;
       calendarSheet=activeTab==='calendar';personalEditor=null;
@@ -2564,7 +2629,7 @@
   });
   $('app').addEventListener('input',event=>{
     if(event.target.closest('#personalEventForm'))capturePersonalDraft();
-    if(event.target.id==='journalSearch'){updateJournalSearch(event.target.value);return;}
+    if(event.target.id==='journalSearch'){updateJournalHistory();return;}
     if(event.target.id==='journalNote'){captureDraft();persistJournalDraft();return;}
     if(event.target.id==='personalAllDay'){
       const fields=$('personalTimeFields');
@@ -2641,7 +2706,7 @@
     if(event.target.id==='unknownBirthTime'){clearValidationError('birthTime');clearValidationError('fold');captureBirthForm();birthDraft.timeKnown=!event.target.checked;birthDraft.fold=null;placeSearch.needFold=false;render();return;}
     if(event.target.id==='fold'){clearValidationError('fold');captureBirthForm();return;}
     if(event.target.id==='eventFilter'){state.filter=event.target.value;persist();openDetail=null;render();return;}
-    if(event.target.id==='journalSearch'){updateJournalSearch(event.target.value);return;}
+    if(event.target.id==='journalTheme'){updateJournalHistory();return;}
     if(event.target.id==='importFile'&&event.target.files?.[0]){
       try {
         const file=event.target.files[0];if(file.size>2000000)throw Error('Sauvegarde trop volumineuse');
