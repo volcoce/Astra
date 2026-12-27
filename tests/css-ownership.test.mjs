@@ -533,7 +533,11 @@ test('P2: daily, calendar, comparison and journal keep the primary task first',(
  assert.ok(month.indexOf('id="monthEventsTitle"')<month.indexOf('class="astra-month-hero"'));
  assert.match(app,/shownContacts\.map\(/);
  assert.match(app,/function returnFromJournal\(/);
- assert.match(app,/results\.innerHTML=journalHistory\(\)/);
+ const update=app.slice(app.indexOf('function updateJournalHistory('),app.indexOf('function journal()'));
+ assert.match(update,/const \{status,html\}=journalResults\(\)/);
+ assert.match(update,/\$\('journalCount'\)\.textContent=status/);
+ assert.match(update,/\$\('journalHistoryResults'\)\.innerHTML=html/);
+ assert.doesNotMatch(update,/\brender\(|\$\('app'\)\.innerHTML/);
  assert.match(app,/header\(profileScreen==='explore'\?'Explorer les positions'/);
  const profile=app.slice(app.indexOf('function profile()'),app.indexOf('function render()'));
  assert.ok(profile.indexOf('id="birthForm"')<profile.lastIndexOf('renderNatalChart(chart)'));

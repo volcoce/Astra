@@ -13,11 +13,21 @@ test('P2 sub-screen stylesheet is loaded after P0 and P1',()=>{
   assert.deepEqual(positions,[...positions].sort((a,b)=>a-b));
 });
 test('Journal has accessible editable panel, independent history and summary',()=>{
-  const journal=app.slice(app.indexOf('  function journal() {'),app.indexOf('  const zodiacSymbols=',app.indexOf('  function journal() {')));
-  for(const name of ['astra-journal-editor','astra-journal-summary','astra-journal-history'])
-    assert.match(journal,new RegExp(name));
-  for(const id of ['journalEditorTitle','journalSummaryTitle','journalHistoryTitle'])
-    assert.ok(journal.includes(id));
+  const start=app.indexOf('  function journal() {');
+  const journal=app.slice(start,app.indexOf('  const zodiacSymbols=',start));
+  const history=app.slice(app.indexOf('  function journalHistory(){'),app.indexOf('  function updateJournalHistory('));
+  assert.match(journal,/journalHistory\(\)/);
+  for(const [panel,section,title] of [
+    [journal,'astra-journal-editor','journalEditorTitle'],
+    [journal,'astra-journal-summary','journalSummaryTitle'],
+    [history,'astra-journal-history','journalHistoryTitle']
+  ]){
+    assert.ok(panel.includes(section));
+    assert.ok(panel.includes(`aria-labelledby="${title}"`));
+    assert.ok(panel.includes(`id="${title}"`));
+  }
+  assert.match(history,/id="journalCount" role="status"/);
+  assert.match(history,/id="journalHistoryResults"/);
   assert.match(journal,/data-save="1"/);
   assert.match(journal,/data-delete-note="1"/);
   assert.match(p2,/\.astra-journal-editor/);
