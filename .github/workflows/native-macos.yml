@@ -1,0 +1,26 @@
+name: Native macOS preview
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/macos/**'
+      - '.github/workflows/native-macos.yml'
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.85.1 --profile minimal
+      - name: Test engine bridge and package arm64 application
+        run: bash native/macos/build.command
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ASTRA-Apple-Silicon
+          path: native/macos/build/ASTRA-Apple-Silicon.zip
+          if-no-files-found: error
