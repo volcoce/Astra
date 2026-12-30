@@ -56,7 +56,9 @@ test('v1 round trip preserves unknown birth time, preferences, events and unsave
   store.save(state);
   assert.equal(values.get(format), JSON.stringify(state));
   assert.deepEqual(store.load(), state);
+  values.set('astra-hybrid-journal-v1', '{}');
   assert.equal(store.clear().profile, null);
+  assert.equal(values.has('astra-hybrid-journal-v1'), false);
   assert.equal(values.has(format), false);
   assert.equal(values.get('other'), 'keep');
   assert.equal(store.load().journal[day], undefined);

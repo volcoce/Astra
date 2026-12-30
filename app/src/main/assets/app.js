@@ -46,6 +46,26 @@
   });
   const {calendarColors} = localState;
   let state = localState.load();
+  // Consume the switch before loading the alternate shell so a failed load
+  // or a normal restart always recovers the standard application.
+  const switchKey='astra-shell-once';
+  let destination;
+  try {
+    destination=sessionStorage.getItem(switchKey);
+    sessionStorage.removeItem(switchKey);
+  } catch {}
+  if(destination==='hybrid'){
+    try {
+      window.mountAstraHybrid(E,state.profile,state.appearance,editProfile=>{
+        if(editProfile)sessionStorage.setItem(switchKey,'profile');
+        location.reload();
+      });
+    } catch(error) {
+      console.error('Hybrid startup failed',error);
+      location.reload();
+    }
+    return;
+  }
   // Theme preference is a user setting; the resolved theme follows OS changes.
   const colorSchemeQuery=window.matchMedia?.('(prefers-color-scheme: dark)');
   function applyAppearance(){
@@ -1801,6 +1821,9 @@
       choices.map(([id,label])=>'<button type="button" data-appearance="'+id+
         '" aria-pressed="'+(mode===id)+'" class="'+(mode===id?'selected':'')+'">'+label+'</button>').join('')+
       '</div>'+
+      '<h3 class="astra-palette-heading">Interface hybride · Aperçu</h3>'+
+      '<p>Ciel à l’aquarelle et cinq onglets. Ton profil enregistré est utilisé en lecture seule. Le journal hybride reste séparé sur cet appareil. Enregistre tes modifications avant de changer d’interface.</p>'+
+      '<button type="button" class="primary" data-hybrid="open">Essayer Hybride</button>'+
       '<h3 class="astra-palette-heading" id="astraPaletteTitle">Couleurs des quatre éléments</h3>'+
       '<div class="astra-palette-options" role="group" aria-labelledby="astraPaletteTitle">'+
       [['classic','Palette 1 · Classique','Feu doré · Air bleu pâle · Eau cyan · Terre brune'],
@@ -2321,6 +2344,13 @@
       captureBirthForm();state.showNatalDegrees=a.natalDegrees==='on';persist();render();
       updateGlobalSettings('[data-natal-degrees="'+a.natalDegrees+'"]');return;
     }
+    if(a.hybrid==='open'){
+      try {
+        sessionStorage.setItem(switchKey,'hybrid');
+        location.reload();
+      } catch { show('Stockage de session indisponible.'); }
+      return;
+    }
     if(a.appearance){
       if(!['system','light','dark'].includes(a.appearance))return;
       captureBirthForm();state.appearance=a.appearance;persist();applyAppearance();render();
@@ -2504,7 +2534,7 @@
     if(a['deleteNote'] && confirm('Supprimer cette journée du journal ?')){delete state.journal[selected];delete state.journalDrafts[selected];persist();journalDraft=null;render();show('Note supprimée');return;}
     if(a.export){const blob=new Blob([localState.exportBackup(state)],{type:'application/json'});const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='ASTRA-sauvegarde.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);return;}
     if(a.import){$('importFile')?.click();return;}
-    if(a.clear&&confirm('Effacer le thème natal, les notes locales et les brouillons ?')){
+    if(a.clear&&confirm('Effacer le thème natal, les deux journaux locaux et les brouillons ?')){
       replaceLocalState(localState.clear());
       refresh();updateGlobalSettings('[data-clear]');show('Données supprimées');
     }
@@ -2736,7 +2766,8 @@
   window.addEventListener('popstate',restoreBrowserRoute);
   window.addEventListener('hashchange',restoreBrowserRoute);
   const initialBrowserRoute=readBrowserRoute();
-  if(initialBrowserRoute)applyBrowserRoute(initialBrowserRoute,{focus:false});
+  if(destination==='profile')applyBrowserRoute({tab:'profile',screen:'settings'},{focus:false});
+  else if(initialBrowserRoute)applyBrowserRoute(initialBrowserRoute,{focus:false});
   else{
     refresh();
     writeBrowserRoute('replace');

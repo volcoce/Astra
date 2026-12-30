@@ -118,6 +118,7 @@ const createAstraLocalState = ({today, validateProfile, validRouteDay, themes, f
   }
 
   function clear() {
+    localStorage.removeItem('astra-hybrid-journal-v1');
     localStorage.removeItem(format);
     return defaultState();
   }
