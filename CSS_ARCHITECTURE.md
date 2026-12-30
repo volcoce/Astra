@@ -1,5 +1,7 @@
 # ASTRA — Contrat CSS (architecture)
 
+> Current Android and web UI: [single shell contract](ui/hybrid/README.md). This supersedes historical route, component and stylesheet inventories below. Retain applicable accessibility, accuracy and layout requirements.
+
 Le code de production utilise **une seule navigation globale**, sans exceptions CSS par route. Les différences d'apparence sont des variantes de composants ; le positionnement de l'AppShell et du menu principal n'en fait pas partie.
 
 ## Cascade CSS

@@ -1,5 +1,7 @@
 # ASTRA — Architecture de l'information et système UI
 
+> Current Android and web UI: [single shell contract](ui/hybrid/README.md). This supersedes historical route, component and stylesheet inventories below. Retain applicable accessibility, accuracy and layout requirements.
+
 **Statut :** spécification cible de l'expérience utilisateur, au 20 novembre 2026.  
 **Périmètre :** ASTRA 0.8.17-preview (WebView Android + web), mobile-first, tablette et ordinateur. Document de référence UX, à confronter au code en cas de différence.  
 **Référence d'organisation :** Flo, pour son écran quotidien défilable, ses widgets organisés par importance et sa divulgation progressive. Ne pas copier l'identité visuelle, les illustrations ni les fonctions de suivi de santé de Flo.

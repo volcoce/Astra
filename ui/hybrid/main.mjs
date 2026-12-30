@@ -1,21 +1,23 @@
-import css from './screen.css'
 import shell from './shell.html'
+import {editBirth} from './profile.mjs'
+import {readState, updateState, loadJournal, mergeJournal, clearJournal} from './storage.mjs'
 
-// Only one shell owns the document, timers and event handlers per page load.
-window.mountAstraHybrid=function(E,savedProfile,appearance,leave){
-const sheet=document.createElement('style')
-sheet.textContent=css
-document.head.append(sheet)
-document.querySelector('link[rel="stylesheet"]').disabled=true
+window.startAstra=function(E){
+let savedProfile=null, appearance='system'
+try {
+ const raw=readState()
+ if(['system','light','dark'].includes(raw.appearance))appearance=raw.appearance
+ if(raw.profile){E.validateProfile(raw.profile);savedProfile=raw.profile}
+}catch(error){console.warn(error.message)}
 document.body.innerHTML=shell
 const A=E.Astronomy,zone='Europe/Paris',obs=new A.Observer(48.8566,2.3522,35)
 const EXAMPLE={date:'2000-08-03',time:'09:30',latitude:48.8566,longitude:2.3522,timezone:zone}
-const profile=savedProfile?{...savedProfile,city:savedProfile.place?.label||'Mon profil',unknown:savedProfile.timeKnown===false}:null
+let profile=savedProfile?{...savedProfile,city:savedProfile.place?.label||'Mon profil',unknown:savedProfile.timeKnown===false}:null
 let chart=E.natalChart(profile||EXAMPLE),roman='I II III IV V VI VII VIII IX X XI XII'.split(' ')
 const sig=E.signNames, zod=Array.from('♈♉♊♋♌♍♎♏♐♑♒♓'),glyphs=Array.from('☉☽☿♀♂♃♄♅♆♇'), planets=E.BODIES, titles=E.BODY_FR
 const paris=x=>E.isoDay(x,zone),dateOf=iso=>new Date(iso+'T12:00Z'),pad=n=>String(n).padStart(2,'0'), monthNames='janvier février mars avril mai juin juillet août septembre octobre novembre décembre'.split(' '), weekday='Dimanche Lundi Mardi Mercredi Jeudi Vendredi Samedi'.split(' '),inc=(x,n)=>new Date(+dateOf(x)+n*86400000).toISOString().slice(0,10),midnight=x=>E.localToUtc(x,'00:00',zone),hmf=new Intl.DateTimeFormat('fr-FR',{timeZone:zone,hour:'2-digit',minute:'2-digit'}),hm=x=>hmf.format(new Date(x)).replace(':',' h '),cap=x=>x[0].toUpperCase()+x.slice(1)
 const signAt=l=>sig[Math.floor(E.mod(l)/30)],pos=l=>signAt(l)+' '+Math.floor(l%30)+'°'+pad(Math.floor(l%1*60))+'′',dtf=x=>+x.slice(-2)+' '+monthNames[+x.slice(5,7)-1]
-let day=paris(new Date()),auto=true,idx=2,dark=false,view='jour',choice=0,mode=0,full=true,zoom=1,openDay=false,forecast=0,demo=false,style=0,profileOpen=false
+let day=paris(new Date()),dark=false,view='jour',choice=0,mode=0,full=true
 let cache=new Map()
 function memo(key,fn){if(!cache.has(key))cache.set(key,fn());return cache.get(key)}
 function sunTimes(iso){return memo('s'+iso,()=>{let t=midnight(iso),rise=A.SearchRiseSet('Sun',obs,1,t,1).date,set=A.SearchRiseSet('Sun',obs,-1,t,1).date;return [+rise,+set]})}
@@ -626,7 +628,7 @@ function logPanel(){
  '<div class="jEnergy"><h3>Énergie</h3>'+seg('energy',['Basse','Moyenne','Haute'],e.energy)+'</div>'+
  '<div class="jNote"><div class="between"><label for="note">Ma journée</label>'+btn('jTags',tags||'+ Thèmes','action','Thèmes de la journée'+(tags?' · '+tags:''))+'</div><textarea rows="3" placeholder="Qu’as-tu envie de retenir ?" id="note">'+escapeText(e.note)+'</textarea></div>'+
  '<div class="jPair">'+observation('mirrors','Heures miroirs','<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',e.mirrors?.join(' · '))+observation('numbers','Nombres récurrents','<path d="M4 8h16M4 16h16M10 3 6 21M18 3l-4 18"/>',numberText(e))+'</div>'+
- '<div class="between jFoot"><small>'+(stored?'Journal hybride · Sur cet appareil':'Non sauvegardé')+'</small>'+btn('reset','Effacer','action','Effacer cette journée')+'</div>'+todayLink()
+ '<div class="between jFoot"><small>'+(stored?'Journal · Sur cet appareil':'Non sauvegardé')+'</small>'+btn('reset','Effacer','action','Effacer cette journée')+'</div>'+todayLink()
 }
 function historyList(){
  let norm=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
@@ -643,7 +645,7 @@ function journal(){
  const title=tab?'<h1>Mon journal</h1>':dateHead(dateName(day))
  const tabs='<div class="jTabs">'+['Journée','Historique','Bilan'].map((name,i)=>btn('tab:'+i,name,'','',press(i===tab))).join('')+'</div>'
  const content=tab===0?logPanel():tab===2?journalOverview():'<div class="jSearch"><input type="search" aria-label="Rechercher dans le journal" placeholder="Rechercher…" value="'+escapeText(search)+'" id="search">'+btn('jFilter',filter?themes[filter]+' ×':'Filtrer','action')+'</div><div id="results">'+historyList()+'</div>'
- return artwork()+'<section class="sheet">'+title+tabs+content+(tab?'<div class="row sep">'+btn('export','Exporter','action')+btn('import','Importer','action')+btn('eraseHybrid','Tout effacer','action')+'</div>':'')+'</section>'
+ return artwork()+'<section class="sheet">'+title+tabs+content+(tab?'<div class="row sep">'+btn('export','Exporter','action')+btn('import','Importer','action')+btn('eraseJournal','Tout effacer','action')+'</div>':'')+'</section>'
 }
 function trio(){
  return '<div class="trio" role="group" aria-label="Repères du thème natal">'+[chart.positions.Sun,chart.positions.Moon,chart.houses.ascendant].map((lon,i)=>{
@@ -683,8 +685,21 @@ function popup(title,body){
  dlg.innerHTML='<div class="between"><h2 id="titre">'+title+'</h2>'+btn('close',icon('<path d="M6 6l12 12M6 18 18 6"/>'),'arrow','Fermer')+'</div>'+body
  if(!dlg.open)dlg.showModal()
 }
+function birthEditor(){
+ editBirth({E,profile:savedProfile,popup,dialog:dlg,save(next){
+  const nextChart=E.natalChart(next)
+  updateState({profile:next})
+  savedProfile=next
+  profile={...next,city:next.place.label,unknown:!next.timeKnown}
+  chart=nextChart
+  choice=mode=0
+  cache.clear()
+  dlg.close()
+  draw(false,true)
+ }})
+}
 function settings(){
- popup('Apparence',btn('classic','Revenir à l’interface classique','outline')+'<h3 class="gap">Thème</h3>'+seg('paper',['Système','Clair','Sombre'],themeChoice)+'<h3 class="sep">Ambiance du ciel</h3>'+btn('scene:0','Automatique · Soleil à Paris',scene?'outline':'solid','',press(!scene))+'<div class="seg skyTimes" role="group" aria-label="Ambiance du ciel">'+times.map((q,i)=>btn('scene:'+(i+1),q,'','',press(scene===i+1))).join('')+'</div>'+(until?btn('sim','Arrêter l’aperçu','outline','','id="sim"'):btn('sim','24 h en 24 secondes','outline','','id="sim"')+btn('cycle','Cycle lunaire en 18 secondes','outline'))+'<p class="muted sep">Heure de Paris · Les autres dates sont consultées à midi. Thème tropical · Profil ASTRA en lecture seule. Journal hybride séparé.</p>')
+ popup('Paramètres',btn('profile',profile?'Modifier ma naissance':'Saisir ma naissance','outline')+'<h3 class="gap">Thème</h3>'+seg('paper',['Système','Clair','Sombre'],themeChoice)+'<h3 class="sep">Ambiance du ciel</h3>'+btn('scene:0','Automatique · Soleil à Paris',scene?'outline':'solid','',press(!scene))+'<div class="seg skyTimes" role="group" aria-label="Ambiance du ciel">'+times.map((q,i)=>btn('scene:'+(i+1),q,'','',press(scene===i+1))).join('')+'</div>'+(until?btn('sim','Arrêter l’aperçu','outline','','id="sim"'):btn('sim','24 h en 24 secondes','outline','','id="sim"')+btn('cycle','Cycle lunaire en 18 secondes','outline'))+'<p class="muted sep">Heure de Paris · Les autres dates sont consultées à midi. Thème tropical · Données sur cet appareil.</p>'+btn('backup','Sauvegarder mes données','outline')+btn('restore','Restaurer une sauvegarde','outline')+btn('resetAll','Effacer mes données','outline'))
 }
 function nuance(n){
  shadeMood=n
@@ -815,13 +830,22 @@ document.addEventListener('click',e=>{
  if(e.detail&&performance.now()<swallow&&button.closest('main')){e.preventDefault();return}
  let [act,v]=button.dataset.do.split(':'),n=Number(v),keep=true,slide=false
  switch(act){
- case 'classic':leave(false);return
+ case 'backup':if(canSave)exportJournal(true);else status('Stockage indisponible');return
+ case 'restore':importJournal(true);return
+ case 'resetAll':
+  if(confirm('Supprimer définitivement le profil, les journaux et les réglages de cet appareil ?')){
+   clearTimeout(pendingWrite);pendingWrite=null
+   localStorage.removeItem('astra-hybrid-journal-v1')
+   localStorage.removeItem('astra-public-v1')
+   location.reload()
+  }
+  return
  case 'room':room=v||'';keep=false;slide=true;break
  case 'numCycle':
  dlg.querySelectorAll('.cycles button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===n)))
  dlg.querySelector('#numberView').innerHTML=numberView(n);return
  case 'dailyNum':showNumbers();return
- case 'dailyBirth':dlg.close();leave(true);return
+ case 'dailyBirth':birthEditor();return
 
  case 'go':room='';if(v===view&&v==='jour')setDay(nowDay());view=v;tab=0;opened=false;keep=false;slide=true;break
  case 'sky':setOpen(!opened);return
@@ -865,10 +889,10 @@ document.addEventListener('click',e=>{
   case 'astre':mode=0;choice=n;break
   case 'pane':mode=[0,3,2][n];choice=0;break
   case 'ciel':astroPanel(n);return
-  case 'profile':leave(true);return
-  case 'eraseHybrid':
-   if(confirm('Effacer tout le journal hybride de cet appareil ? Le journal classique restera intact.')){
-     entries={};persist();draw()
+  case 'profile':birthEditor();return
+  case 'eraseJournal':
+   if(confirm('Effacer le journal, ses archives et ses brouillons de cet appareil ?')){
+     try{clearJournal();entries={};canSave=stored=true;draw()}catch{status('Suppression impossible')}
    }
    return
   case 'export':exportJournal();return
@@ -881,7 +905,7 @@ document.addEventListener('click',e=>{
  if(r<=63){mode=2;move(1)}
  else if(r<=85){mode=1;choice=E.houseOf(a,chart.houses.cusps)-1}
  else {mode=0;let lab=E.layoutPlanetLabels(chart.positions,16),ds=planets.map(k=>E.angularDistance(a,lab[k].labelLongitude));choice=ds.indexOf(Math.min(...ds))}break}
- case 'paper':themeChoice=n;paper();settings();dlg.querySelector('[data-do="paper:'+n+'"]').focus();break
+ case 'paper':try{updateState({appearance:['system','light','dark'][n]})}catch{status('Préférence non enregistrée')}themeChoice=n;paper();settings();dlg.querySelector('[data-do="paper:'+n+'"]').focus();break
  case 'scene':scene=n;until=0;sky();settings();dlg.querySelector('[data-do="scene:'+n+'"]').focus();return
  case 'sim':case 'cycle':
  if(until){until=0;scene=priorScene}
@@ -972,7 +996,7 @@ function update(){
  for(let q of ['.legend','.evCount','.skygrid','.arc','.jourTitle','.phase','.events'])if(el.querySelector(q)&&$(q))$(q).replaceWith(el.querySelector(q))
  }
 }
-const KEY='astra-hybrid-journal-v1'
+
 let stored=false
 function cleanEntries(o){
  let out={}
@@ -1005,21 +1029,31 @@ function persist(){
  pendingWrite=null
  if(!canSave)return
  try{
-  if(Object.keys(entries).length)localStorage.setItem(KEY,JSON.stringify(entries))
-  else localStorage.removeItem(KEY)
+  updateState({journal:entries,journalVersion:2})
   stored=true
- }catch{stored=false;status('Journal hybride non sauvegardé')}}
-try{let raw=localStorage.getItem(KEY);if(raw)Object.assign(entries,cleanEntries(JSON.parse(raw)));stored=true}catch{canSave=false}
+ }catch{stored=false;status('Journal non sauvegardé')}}
+try{entries=loadJournal(cleanEntries);stored=true}catch{canSave=false;status('Journal indisponible. Données originales conservées.')}
 window.addEventListener('pagehide',()=>{if(pendingWrite)persist()})
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden&&pendingWrite)persist()
 })
-function exportJournal(){
- let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(entries)],{type:'application/json'}));a.download='astra-journal-hybride.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+function exportJournal(all=false){
+ const data=all?{...readState(),format:'astra-public-v1',journal:entries,journalVersion:2}:entries
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download=all?'astra.json':'astra-journal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
-function importJournal(){
+function importJournal(all=false){
  let f=document.createElement('input');f.type='file';f.accept='.json,application/json'
- f.onchange=async()=>{try{let data=cleanEntries(JSON.parse(await f.files[0].text()));if(!Object.keys(data).length)throw 0;if(Object.keys(data).some(d=>entries[d])&&!confirm('Remplacer les journées déjà présentes dans le journal hybride ?'))return;Object.assign(entries,data);persist();draw(false,true);popup('Import terminé','<p class="gap">'+Object.keys(data).length+' journée(s) importée(s).</p>')}catch{popup('Import impossible','<p class="gap">Ce fichier ne contient pas de journal lisible.</p>')}}
+ f.onchange=async()=>{try{const raw=JSON.parse(await f.files[0].text())
+ if(all){
+  if(raw.format!=='astra-public-v1'||!raw.journal||typeof raw.journal!=='object'||Array.isArray(raw.journal))throw Error()
+  if(raw.profile){E.validateProfile(raw.profile);E.natalChart(raw.profile)}
+  if(!confirm('Remplacer toutes les données locales par cette sauvegarde ?'))return
+  const journal=mergeJournal(raw,{},cleanEntries)
+  localStorage.setItem('astra-public-v1',JSON.stringify({...raw,journal,journalVersion:2,journalArchive:raw.journalArchive||raw.journal}))
+  clearTimeout(pendingWrite);pendingWrite=null
+  location.reload();return
+ }
+ let data=raw.format==='astra-public-v1'?mergeJournal(raw,{},cleanEntries):cleanEntries(raw);if(!Object.keys(data).length)throw 0;if(Object.keys(data).some(d=>entries[d])&&!confirm('Remplacer les journées déjà présentes dans le journal ?'))return;Object.assign(entries,data);persist();draw(false,true);popup('Import terminé','<p class="gap">'+Object.keys(data).length+' journée(s) importée(s).</p>')}catch{popup('Import impossible','<p class="gap">Ce fichier ne contient pas de journal lisible.</p>')}}
  f.click()
 }
 function makePaper(){
@@ -1038,7 +1072,7 @@ window.ASTRA_HANDLE_BACK=()=>{
  if(dlg.open)dlg.close()
  else if(room){room='';draw()}
  else if(view!=='jour'){view='jour';draw()}
- else leave(false)
+ else return false
  return true
 }
 }

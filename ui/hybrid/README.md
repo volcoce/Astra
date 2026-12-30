@@ -1,9 +1,9 @@
-# Hybrid appearance preview
+# ASTRA application shell
 
-Build with `npm run dev`. In **Paramètres → Apparence**, select **Essayer Hybride**. Use the gear and **Revenir à l’interface classique** to return. A normal reload restores the classic shell. Save any open forms first.
+The app starts on Ce jour. The other persistent destinations are Calendrier, Explorer, Journal and Mon ciel. Settings opens a dialog. There is no shell switch. System, light and dark preferences apply to the same interface. The Paris daily sky is separate from the birth location.
 
-The WebView and desktop use the same runtime bundle. Only the selected interface mounts. The hybrid view consumes the validated local profile and the JavaScript engine. Its daily sky uses Paris, and its natal view uses the tropical zodiac. Missing profiles use a synthetic example. Edit the birth profile in the classic interface.
+The HTML entry point loads one CSS bundle from screen.css and profile.css. The engine and shell share the JavaScript bundle. Birth editing is available in settings and Mon ciel, including time-zone ambiguity and unknown time handling. A labelled example remains until a profile is saved.
 
-The experimental journal has a different schema for moods, energy and number observations. It uses `astra-hybrid-journal-v1` and its own import/export in **Journal → Historique**. Classic backups do not include it. Clearing all data removes both journals. Personal calendar events and advanced settings remain in the classic interface.
+Storage keeps astra-public-v1. On first load, migrate the preview journal once, combining distinct notes in chronological source order (original then preview) and taking the union of tags. Preview mood and energy take precedence on collisions. The original journal is archived in the full backup, including five-level energy values. Drafts and personal events remain stored but have no dedicated editor. Deleting the entire journal also clears the archive and drafts. Export a full backup before downgrading.
 
-With the preview server running, run `python tests/ui-hybrid.py` using Playwright with Chromium. The test accepts optional `ASTRA_URL` and `CHROMIUM_PATH` overrides. Check Android back navigation, insets and file operations separately on a device.
+Run python tests/ui-hybrid.py against npm run dev. The previous visual reference images and tests targeting the retired shell require separate review before merging.

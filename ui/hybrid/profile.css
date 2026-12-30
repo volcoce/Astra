@@ -1,0 +1,21 @@
+#birthForm, #birthForm label, #places {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+#birthForm { margin-top: 16px; }
+#birthForm input, #birthForm select {
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  padding: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 12px;
+  min-width: 0;
+  min-height: 44px;
+  width: 100%;
+}
+#birthForm .unknown { display: flex; align-items: center; }
+#birthForm input[type="checkbox"] { width: 20px; }
+#birthForm [hidden] { display: none; }
+#birthForm button { min-height: 44px; overflow-wrap: anywhere; }

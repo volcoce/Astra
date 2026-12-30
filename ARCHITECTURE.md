@@ -32,7 +32,7 @@ ASTRA currently distributes an Android WebView shell and a browser UI. The astro
 | `.github/workflows/` | Required automation, Android preview and Rust parity | Least privilege, traceability and controlled dependencies. |
 | `docs/` | Focused design records, validation protocols and historical evidence | Current normative rules live in the owning root document. |
 
-[local-state.js](app/src/main/assets/local-state.js) owns the `astra-public-v1` defaults, journal and event validation, local storage operations and JSON backup format. It runs before [app.js](app/src/main/assets/app.js), which supplies the local date, validators and label catalogs and resets transient UI state after import or deletion. The pre-CSS theme bootstrap still reads appearance preferences separately.
+[The single application shell](ui/hybrid/main.mjs) owns five routes and settings. [Birth editing](ui/hybrid/profile.mjs) uses the engine for city lookup and local time validation. [Storage](ui/hybrid/storage.mjs) migrates the preview journal into astra-public-v1 with journalVersion 2 and preserves original records, drafts and calendar data. See [migration details](ui/hybrid/README.md).
 
 Android runtime packaging is owned by [app/runtime-assets.txt](app/runtime-assets.txt) and the [Android build](app/build.gradle.kts). Source CSS and browser-only assets remain available to development, but only the runtime manifest is staged into the APK. The [development guide](docs/development.md#android-preview) describes the byte-for-byte package gate.
 

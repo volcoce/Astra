@@ -1,5 +1,7 @@
 # ASTRA — Design contract
 
+> Current Android and web UI: [single shell contract](ui/hybrid/README.md). This supersedes historical route, component and stylesheet inventories below. Retain applicable accessibility, accuracy and layout requirements.
+
 ## Purpose
 
 ASTRA is a **readable personal sky atlas**, not a trading terminal, a decorative horoscope landing page, or an instrument cockpit. It has three primary jobs: quickly understand the natal chart, inspect a selected transit/date, and write a reflection in the local journal.
