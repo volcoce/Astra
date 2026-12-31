@@ -1,29 +1,33 @@
 #!/usr/bin/env python3
-"""ASTRA screenshot regression: exact width, nonblank rendering, real palette pixels.
+"""ASTRA screenshot regression: exact width, nonblank rendering, theme color pixels.
 
 This deliberately checks stable *visual invariants*, not pixel-perfect golden
 images: font rasterization, Android WebView and OS fonts can vary. Screenshots
-are captured by ui-smoke.py with deterministic fixtures and uploaded as CI
+are captured by ui-smoke.py with a fixed clock and synthetic profile and uploaded as CI
 artifacts for review alongside the machine-readable report.
 """
 import json
 import os
 from pathlib import Path
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image
 
 SCREENSHOTS=Path(os.environ.get('ASTRA_SCREENSHOT_DIR','tests/artifacts/screenshots'))
 REPORT=Path('tests/artifacts/visual-report.json')
-# Anchors from the approved Retro Pop Celestial tokens. Each colour must
-# occupy a visible region, not just an anti-aliased border pixel.
+# Anchors come from the shell tokens and element colors in ui/hybrid. Each color
+# must occupy a visible region, not just an anti-aliased border pixel.
 CASES={
-    'today-flo-layout-320.png':(320,{'daily_moon_hero':'#82AAC7'}),
-    # The month summary now lives below the calendar on the same screen.
-    'calendar-320.png':(320,{'calendar_surface':'#FFF9EA','monthly_hero':'#F0BE57'}),
-    'journal-320.png':(320,{'journal_surface':'#FFF9EA'}),
-    'natal-heading-aligned-desktop-1280.png':(1280,{'reading_surface':'#FFF9EA'}),
-    'today-dark-readable-events-393.png':(393,{'daily_dark_hero':'#31566D'}),
-    'calendar-dark-393.png':(393,{'calendar_dark_surface':'#1E3543'}),
-    'natal-reading-dark-393.png':(393,{'natal_dark_surface':'#1E3543'}),
+    'today-light-393.png':(393,{'paper':'#FFFAF0','selected_day':'#FF95A9'}),
+    'sky-light-393.png':(393,{'paper':'#FFFAF0','fire':'#F5A08E','air':'#F5DA91'}),
+    'calendar-light-393.png':(393,{'paper':'#FFFAF0','water_band':'#B9D1EF','fire_band':'#FFC2AE'}),
+    'journal-history-light-393.png':(393,{'paper':'#FFFAF0'}),
+    'natal-light-393.png':(393,{'paper':'#FFFAF0','fire':'#F5A08E'}),
+    'settings-light-393.png':(393,{'panel':'#F7F8F2'}),
+    'explore-light-393.png':(393,{'paper':'#FFFAF0','sky_tile':'#ACDEE5'}),
+    'today-dark-393.png':(393,{'paper':'#2E233F','selected_day':'#FF95A9'}),
+    'calendar-dark-393.png':(393,{'paper':'#2E233F','water_band':'#B0C5EE','fire_band':'#EFA298'}),
+    'journal-dark-393.png':(393,{'paper':'#2E233F'}),
+    'natal-dark-393.png':(393,{'paper':'#2E233F','fire':'#EE9D93'}),
+    'settings-dark-393.png':(393,{'panel':'#36324D'}),
 }
 
 def swatch(hexcode):
@@ -39,50 +43,6 @@ def sample_image(file):
                            Image.Resampling.NEAREST)
         pixels=list(small.getdata())
     return width,height,pixels
-
-def create_palette_comparisons():
-    # Both palettes are captured from the same Chromium fixture and geometry.
-    # Export real screenshots, not reconstructed marketing mock-ups.
-    outcomes={}
-    issues=[]
-    for view in ('wheel','calendar'):
-        for theme in ('light','dark'):
-            a=SCREENSHOTS/f'palette-classic-{view}-{theme}-393.png'
-            b=SCREENSHOTS/f'palette-vivid-{view}-{theme}-393.png'
-            if not (a.is_file() and b.is_file()):
-                issues.append(f'Palette comparison missing: {a.name if not a.is_file() else b.name}')
-                continue
-            with Image.open(a) as src:
-                classic=src.convert('RGB')
-            with Image.open(b) as src:
-                vivid=src.convert('RGB')
-            if classic.size!=vivid.size:
-                issues.append(f'{view} {theme}: palette screenshots differ in geometry: {classic.size} != {vivid.size}')
-                continue
-            changed=sum(any(value!=0 for value in pixel)
-                       for pixel in ImageChops.difference(classic,vivid).getdata())
-            fraction=changed/(classic.width*classic.height)
-            if fraction<.015:
-                issues.append(f'{view} {theme}: only {fraction:.2%} pixels differ, palette may not be applied')
-            pad,heading=20,50
-            w,h=classic.size
-            bg=(248,239,213) if theme=='light' else (16,31,42)
-            ink=(30,64,79) if theme=='light' else (248,239,213)
-            image=Image.new('RGB',(w*2+pad*3,h+heading+pad*2),bg)
-            image.paste(classic,(pad,heading+pad))
-            image.paste(vivid,(w+pad*2,heading+pad))
-            draw=ImageDraw.Draw(image)
-            try:
-                font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',16)
-            except OSError:
-                font=ImageFont.load_default()
-            draw.text((pad,15),'Palette 1 - Classique',fill=ink,font=font)
-            draw.text((w+pad*2,15),'Palette 2 - Vive',fill=ink,font=font)
-            output=SCREENSHOTS/f'comparaison-palettes-{view}-{theme}.png'
-            image.save(output,optimize=True)
-            outcomes[output.name]={'width':image.width,'height':image.height,
-                                   'changed_fraction':round(fraction,4)}
-    return outcomes,issues
 
 def check():
     failures=[]
@@ -108,15 +68,10 @@ def check():
             summary['anchors'][role]={'hex':value,'pixels':hits,'minimum':minimum}
             if hits<minimum:
                 failures.append(f'{filename}: {role} {value} has {hits} pixels, needs {minimum}')
-    if ('calendar-dark-393.png' in report and 'calendar-320.png' in report):
-        pass  # Both light/dark checked independently by their theme swatches.
-    comparisons,issues=create_palette_comparisons()
-    failures.extend(issues)
     REPORT.parent.mkdir(parents=True,exist_ok=True)
-    REPORT.write_text(json.dumps({'cases':report,'comparisons':comparisons,'failures':failures},
+    REPORT.write_text(json.dumps({'cases':report,'failures':failures},
                      ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print(f'Visual regression: {len(report)}/{len(CASES)} captures validated')
-    print(f'Palette side-by-side comparisons: {len(comparisons)}/4')
     for filename,entry in report.items():
         print(f"  {filename} ({entry['width']}×{entry['height']}) "
               +', '.join(f"{k}={v['pixels']}" for k,v in entry['anchors'].items()))
