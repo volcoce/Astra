@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { SiderealTime } from 'astronomy-engine';
+import * as Astronomy from 'astronomy-engine';
 import { BODY_IDS, mod, signed, angularDistance, lahiriApprox, zodiacLongitude } from '../astro/core.mjs';
-import { dailySky, longitude, moonPhase, moonSignChanges, natalChart, sunSignIngress } from '../astro/runtime.mjs';
+import { dailySky, longitude, moonPhase, moonQuarters, moonSignChanges, natalChart, sunSignIngress, nextCrossing, nextCulmination, moonIlluminatedFraction, calculateMonth } from '../astro/runtime.mjs';
 import { loadRustEngine, selectEngine } from '../astro/ephemeris-provider.mjs';
 
 import { natalAspects, selectHouseSystem, houseOf, tropicalHouses } from '../astro/natal.mjs';
@@ -202,7 +202,7 @@ test('All ten bodies, moon phase and sidereal time match the active JS engine', 
       compare(`${body} sidereal`, date, wasm.astra_body_longitude(code, ms, 1), longitude(body, date, 'sidereal'));
     }
     compare('moon phase', date, wasm.astra_moon_phase(ms), moonPhase(date));
-    compare('sidereal time', date, wasm.astra_sidereal_time(ms), SiderealTime(date), 24);
+    compare('sidereal time', date, wasm.astra_sidereal_time(ms), Astronomy.SiderealTime(date), 24);
   }
   for (const invalid of [min - 1, max + 1, 0.5, NaN, Infinity]) {
     assert.ok(Number.isNaN(wasm.astra_body_longitude(0, invalid, 0)));
@@ -213,6 +213,62 @@ test('All ten bodies, moon phase and sidereal time match the active JS engine', 
   assert.ok(Number.isNaN(wasm.astra_body_longitude(0, 0, 2)));
   console.log(`ASTRA ephemeris comparisons: ${(count + 1) * 22}; worst difference in degrees (hours for sidereal time): ` +
     JSON.stringify(worst));
+});
+
+
+test('Quarters, lit fraction, rise, set and culmination match the active JS engine', () => {
+  const min = -2272150800000, max = 4197142799999, count = 600;
+  const seen = { quarter: 0, event: 0, absent: 0, polar: 0, culmination: 0 };
+  let worst = 0, worstLit = 0;
+  const instant = (actual, expected, label) => {
+    assert.ok(Number.isFinite(actual), label);
+    const delta = Math.abs(actual - expected.getTime());
+    assert.ok(delta <= 1, `${label}: ${delta} ms`);
+    worst = Math.max(worst, delta);
+  };
+  for (let index = 0; index <= count; index++) {
+    const ms = Math.round(min + (max - min) * index / count), date = new Date(ms);
+    const quarter = Astronomy.SearchMoonQuarter(date);
+    assert.equal(wasm.astra_next_moon_quarter(ms, 0), quarter.quarter);
+    instant(wasm.astra_next_moon_quarter(ms, 1), quarter.time.date, `quarter ${ms}`);
+    seen.quarter++;
+    const lit = Math.abs(wasm.astra_moon_illuminated_fraction(ms) - Astronomy.Illumination('Moon', date).phase_fraction);
+    assert.ok(lit <= 1e-10, `${ms}: ${lit}`);
+    worstLit = Math.max(worstLit, lit);
+    // Whole globe, both poles included; every body in turn, the Sun and Moon always.
+    const latitude = (index * 3719 % 18001) / 100 - 90, longitude = (index * 7919 % 36001) / 100 - 180, height = index * 37 % 3000;
+    const place = new Astronomy.Observer(latitude, longitude, height);
+    for (const code of [0, 1, 2 + index % 8]) {
+      const label = `${BODY_IDS[code]} ${ms} ${latitude} ${longitude}`;
+      for (const [direction, sign] of [[0, 1], [1, -1]]) {
+        const expected = Astronomy.SearchRiseSet(BODY_IDS[code], place, sign, date, 1.3);
+        const actual = wasm.astra_next_crossing(code, latitude, longitude, height, direction, ms, 1.3);
+        if (!expected) {
+          assert.equal(actual, Infinity, label);
+          seen.absent++;
+        } else {
+          instant(actual, expected.date, label);
+          seen[Math.abs(latitude) > 66.6 ? 'polar' : 'event']++;
+        }
+      }
+      instant(wasm.astra_next_culmination(code, latitude, longitude, height, ms),
+        Astronomy.SearchHourAngle(BODY_IDS[code], place, 0, date).time.date, label);
+      seen.culmination++;
+    }
+  }
+  for (const [name, total] of Object.entries(seen)) assert.ok(total > 100, `${name}: ${total}`);
+  const valid = [0, 48, 2, 35, 0, 0, 1];
+  assert.ok(Number.isFinite(wasm.astra_next_crossing(...valid)));
+  for (const [position, value] of [[0, 10], [1, 91], [1, NaN], [2, 181], [3, 11001], [3, NaN], [4, 2],
+    [5, 0.5], [5, max + 1], [6, -1], [6, NaN], [6, Infinity], [6, 367]]) {
+    assert.ok(Number.isNaN(wasm.astra_next_crossing(...valid.with(position, value))), `${position} ${value}`);
+  }
+  assert.ok(Number.isNaN(wasm.astra_next_culmination(10, 48, 2, 35, 0)));
+  assert.ok(Number.isNaN(wasm.astra_next_culmination(0, 48, 2, 35, NaN)));
+  assert.ok(Number.isNaN(wasm.astra_next_moon_quarter(0, 2)));
+  assert.ok(Number.isNaN(wasm.astra_next_moon_quarter(NaN, 1)));
+  assert.ok(Number.isNaN(wasm.astra_moon_illuminated_fraction(Infinity)));
+  console.log(`ASTRA event comparisons: ${JSON.stringify(seen)}; worst ${worst} ms, lit fraction ${worstLit}`);
 });
 
 
@@ -250,13 +306,25 @@ test('Application results are the same with either engine', async () => {
       assert.notEqual(actual.engine, expected.engine);
     }
   }
+  const [expected, actual] = both(() => moonQuarters(new Date('2026-01-01T00:00:00Z'), 50)
+    .map(({ quarter, at }) => [quarter, at.toISOString()]));
+  assert.deepEqual(actual, expected);
+  const [month, rustMonth] = both(() => ({ ...calculateMonth(profiles[0], 2026, 8), calculatedAt: null }));
+  assert.ok(month.phases > 3);
+  same(rustMonth.phases, month.phases, 'month phases');
+  const paris = { latitude: 48.8566, longitude: 2.3522, height: 35 };
   // Ingress instants are bisected to seconds; compare the displayed day data.
   for (let day = Date.UTC(2026, 0, 1, 12); day < Date.UTC(2027, 0, 1); day += 86400000) {
     const date = new Date(day).toISOString().slice(0, 10);
     const [expected, actual] = both(() => ({
       sky: dailySky(date, 'Europe/Paris'),
       sun: sunSignIngress(date, 'Europe/Paris'),
-      moon: moonSignChanges(date, 'Europe/Paris')
+      moon: moonSignChanges(date, 'Europe/Paris'),
+      lit: moonIlluminatedFraction(new Date(day)),
+      times: ['Sun', 'Moon'].flatMap(body => [
+        ...['rise', 'set'].map(event => nextCrossing(body, paris, event, new Date(day), 1.3)),
+        nextCulmination(body, paris, new Date(day))
+      ].map(at => at && at.toISOString()))
     }));
     same(actual, expected, date);
   }

@@ -31,11 +31,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+use crate::analytical_tables::{LUNAR_LATITUDE_TERMS, LUNAR_TERMS};
 use crate::contract::{CoreError, Longitude, UtcInstant};
 use crate::{J2000_UNIX_MS, MS_PER_DAY};
 use std::f64::consts::{PI, TAU};
 
 pub(crate) const ARCSEC: f64 = PI / (180.0 * 3600.0);
+/// Kilometres per astronomical unit in the reference model.
+pub(crate) const KM_PER_AU: f64 = 1.495_978_706_909_893_2e8;
+pub(crate) const EARTH_RADIUS_KM: f64 = 6378.1366;
 pub(crate) const LIGHT_AU_PER_DAY: f64 = 173.144_632_684_669_3;
 
 #[rustfmt::skip]
@@ -118,114 +122,6 @@ const EARTH_R: &[&[[f64; 3]]] = &[
     ],
 ];
 
-#[rustfmt::skip]
-const LUNAR_TERMS: &[(f64, [i32; 4])] = &[
-    (13.902, [0, 0, 0, 4]),
-    (0.403, [0, 0, 0, 3]),
-    (2369.912, [0, 0, 0, 2]),
-    (-125.154, [0, 0, 0, 1]),
-    (1.979, [1, 0, 0, 4]),
-    (191.953, [1, 0, 0, 2]),
-    (-8.466, [1, 0, 0, 1]),
-    (22639.5, [1, 0, 0, 0]),
-    (18.609, [1, 0, 0, -1]),
-    (-4586.465, [1, 0, 0, -2]),
-    (3.215, [1, 0, 0, -3]),
-    (-38.428, [1, 0, 0, -4]),
-    (-0.393, [1, 0, 0, -6]),
-    (-0.289, [0, 1, 0, 4]),
-    (-24.42, [0, 1, 0, 2]),
-    (18.023, [0, 1, 0, 1]),
-    (-668.146, [0, 1, 0, 0]),
-    (0.56, [0, 1, 0, -1]),
-    (-165.145, [0, 1, 0, -2]),
-    (-1.877, [0, 1, 0, -4]),
-    (0.213, [2, 0, 0, 4]),
-    (14.387, [2, 0, 0, 2]),
-    (-0.586, [2, 0, 0, 1]),
-    (769.016, [2, 0, 0, 0]),
-    (1.75, [2, 0, 0, -1]),
-    (-211.656, [2, 0, 0, -2]),
-    (1.225, [2, 0, 0, -3]),
-    (-30.773, [2, 0, 0, -4]),
-    (-0.57, [2, 0, 0, -6]),
-    (-2.921, [1, 1, 0, 2]),
-    (1.267, [1, 1, 0, 1]),
-    (-109.673, [1, 1, 0, 0]),
-    (-205.962, [1, 1, 0, -2]),
-    (0.233, [1, 1, 0, -3]),
-    (-4.391, [1, 1, 0, -4]),
-    (0.283, [1, -1, 0, 4]),
-    (14.577, [1, -1, 0, 2]),
-    (147.687, [1, -1, 0, 0]),
-    (-1.089, [1, -1, 0, -1]),
-    (28.475, [1, -1, 0, -2]),
-    (-0.276, [1, -1, 0, -3]),
-    (0.636, [1, -1, 0, -4]),
-    (-0.189, [0, 2, 0, 2]),
-    (-7.486, [0, 2, 0, 0]),
-    (-8.096, [0, 2, 0, -2]),
-    (-5.741, [0, 0, 2, 2]),
-    (0.255, [0, 0, 2, 1]),
-    (-411.608, [0, 0, 2, 0]),
-    (0.584, [0, 0, 2, -1]),
-    (-55.173, [0, 0, 2, -2]),
-    (0.254, [0, 0, 2, -3]),
-    (0.025, [0, 0, 2, -4]),
-    (1.06, [3, 0, 0, 2]),
-    (36.124, [3, 0, 0, 0]),
-    (-13.193, [3, 0, 0, -2]),
-    (-1.187, [3, 0, 0, -4]),
-    (-0.293, [3, 0, 0, -6]),
-    (-0.29, [2, 1, 0, 2]),
-    (-7.649, [2, 1, 0, 0]),
-    (-8.627, [2, 1, 0, -2]),
-    (-2.74, [2, 1, 0, -4]),
-    (1.181, [2, -1, 0, 2]),
-    (9.703, [2, -1, 0, 0]),
-    (-0.352, [2, -1, 0, -1]),
-    (-2.494, [2, -1, 0, -2]),
-    (0.36, [2, -1, 0, -4]),
-    (-1.167, [1, 2, 0, 0]),
-    (-7.412, [1, 2, 0, -2]),
-    (-0.311, [1, 2, 0, -4]),
-    (0.757, [1, -2, 0, 2]),
-    (2.58, [1, -2, 0, 0]),
-    (2.533, [1, -2, 0, -2]),
-    (-0.344, [0, 3, 0, -2]),
-    (-0.992, [1, 0, 2, 2]),
-    (-45.099, [1, 0, 2, 0]),
-    (-0.179, [1, 0, 2, -2]),
-    (-0.301, [1, 0, 2, -4]),
-    (-6.382, [1, 0, -2, 2]),
-    (39.528, [1, 0, -2, 0]),
-    (9.366, [1, 0, -2, -2]),
-    (0.202, [1, 0, -2, -4]),
-    (0.415, [0, 1, 2, 0]),
-    (-2.152, [0, 1, 2, -2]),
-    (-1.44, [0, 1, -2, 2]),
-    (0.384, [0, 1, -2, -2]),
-    (1.938, [4, 0, 0, 0]),
-    (-0.952, [4, 0, 0, -2]),
-    (-0.551, [3, 1, 0, 0]),
-    (-0.482, [3, 1, 0, -2]),
-    (0.681, [3, -1, 0, 0]),
-    (-0.297, [2, 2, 0, -2]),
-    (0.254, [2, -2, 0, -2]),
-    (-0.25, [1, 3, 0, -2]),
-    (-3.996, [2, 0, 2, 0]),
-    (0.557, [2, 0, 2, -2]),
-    (-0.459, [2, 0, -2, 2]),
-    (-1.298, [2, 0, -2, 0]),
-    (0.538, [2, 0, -2, -2]),
-    (0.263, [1, 1, 2, 0]),
-    (0.426, [1, 1, -2, -2]),
-    (-0.304, [1, -1, 2, 0]),
-    (-0.372, [1, -1, -2, 2]),
-    (0.418, [0, 0, 4, 0]),
-    (-0.33, [3, 0, 2, 0]),
-];
-
 // Match the legacy engine's Delta T approximation, including the margin
 // around 1900 and its extrapolated future values. UT is days from J2000.
 #[expect(
@@ -282,32 +178,82 @@ pub(crate) fn mean_obliquity(t: f64) -> f64 {
         * ARCSEC
 }
 
+/// Nutation in longitude and obliquity, in radians.
+#[derive(Clone, Copy)]
+pub(crate) struct Nutation {
+    pub longitude: f64,
+    pub obliquity: f64,
+}
+
 #[expect(
     clippy::suboptimal_flops,
     reason = "Preserve the validated non-fused floating-point arithmetic order"
 )]
-pub(crate) fn nutation_longitude(t: f64) -> f64 {
+pub(crate) fn nutation(t: f64) -> Nutation {
     let angle = |v: f64| (v % 1_296_000.0) * ARCSEC;
     let solar_anomaly = angle(1_287_104.793_05 + t * 129_596_581.048_1);
     let latitude = angle(335_779.526_232 + t * 1_739_527_262.847_8);
     let elongation = angle(1_072_260.703_69 + t * 1_602_961_601.209);
     let node = angle(450_160.398_036 - t * 6_962_890.543_1);
+    // Argument, then sine and cosine amplitudes for longitude and obliquity.
     let terms = [
-        (node, -172_064_161.0 - 174_666.0 * t, 33386.0),
+        (
+            node,
+            [-172_064_161.0 - 174_666.0 * t, 33386.0],
+            [15377.0, 92_052_331.0 + 9086.0 * t],
+        ),
         (
             2.0 * (latitude - elongation + node),
-            -13_170_906.0 - 1675.0 * t,
-            -13696.0,
+            [-13_170_906.0 - 1675.0 * t, -13696.0],
+            [-4587.0, 5_730_336.0 - 3015.0 * t],
         ),
-        (2.0 * (latitude + node), -2_276_413.0 - 234.0 * t, 2796.0),
-        (2.0 * node, 2_074_554.0 + 207.0 * t, -698.0),
-        (solar_anomaly, 1_475_877.0 - 3633.0 * t, 11817.0),
+        (
+            2.0 * (latitude + node),
+            [-2_276_413.0 - 234.0 * t, 2796.0],
+            [1374.0, 978_459.0 - 485.0 * t],
+        ),
+        (
+            2.0 * node,
+            [2_074_554.0 + 207.0 * t, -698.0],
+            [-291.0, -897_492.0 + 470.0 * t],
+        ),
+        (
+            solar_anomaly,
+            [1_475_877.0 - 3633.0 * t, 11817.0],
+            [-1924.0, 73871.0 - 184.0 * t],
+        ),
     ];
-    let sum: f64 = terms
-        .into_iter()
-        .map(|(a, s, c)| s * a.sin() + c * a.cos())
-        .sum();
-    (-0.000_135 + sum * 1e-7) * ARCSEC
+    let mut longitude = 0.0;
+    let mut obliquity = 0.0;
+    for (argument, [psi_sin, psi_cos], [eps_sin, eps_cos]) in terms {
+        let (sin, cos) = argument.sin_cos();
+        longitude += psi_sin * sin + psi_cos * cos;
+        obliquity += eps_cos * cos + eps_sin * sin;
+    }
+    Nutation {
+        longitude: (-0.000_135 + longitude * 1e-7) * ARCSEC,
+        obliquity: (0.000_388 + obliquity * 1e-7) * ARCSEC,
+    }
+}
+
+pub(crate) fn nutation_longitude(t: f64) -> f64 {
+    nutation(t).longitude
+}
+
+/// Geocentric Moon in mean ecliptic coordinates of date.
+#[derive(Clone, Copy)]
+pub(crate) struct LunarPosition {
+    /// Radians, before nutation; not normalized.
+    pub longitude: f64,
+    /// Radians.
+    pub latitude: f64,
+    /// Astronomical units.
+    pub distance: f64,
+}
+
+/// Lunar longitude with nutation, in degrees; not normalized.
+pub(crate) fn lunar_longitude(t: f64, nutation: f64) -> f64 {
+    (lunar_position(t).longitude + nutation).to_degrees()
 }
 
 #[expect(
@@ -318,7 +264,7 @@ pub(crate) fn nutation_longitude(t: f64) -> f64 {
     clippy::many_single_char_names,
     reason = "Mathematical symbols follow the reference formula for auditability"
 )]
-pub(crate) fn lunar_longitude(t: f64, nutation: f64) -> f64 {
+pub(crate) fn lunar_position(t: f64) -> LunarPosition {
     let t2 = t * t;
     let sin_turn = |x: f64| (TAU * x).sin();
     let r0 = sin_turn(0.19833 + 0.05611 * t);
@@ -337,16 +283,18 @@ pub(crate) fn lunar_longitude(t: f64, nutation: f64) -> f64 {
         - 64e-9 * sin_turn(0.39943 - 5.37511 * t);
     let argument = |turns: f64, correction: f64| TAU * turns.rem_euclid(1.0) + correction * ARCSEC;
     let mean = argument(0.606_433_82 + 1_336.855_224_67 * t - 313e-8 * t2, v);
+    let node_distance = argument(0.259_091_18 + 1_342.227_829_8 * t - 892e-8 * t2, r);
     let args = [
         argument(0.374_897_01 + 1_325.552_409_82 * t + 2565e-8 * t2, b),
         argument(0.993_126_19 + 99.997_359_56 * t - 44e-8 * t2, o),
-        argument(0.259_091_18 + 1_342.227_829_8 * t - 892e-8 * t2, r),
+        node_distance,
         argument(0.827_361_86 + 1_236.853_087_08 * t - 397e-8 * t2, v - o),
     ];
+    let latitude_scale = 1.000_002_708 + 139.978 * m;
     let scales = [
         1.000_002_208,
         0.997_504_612 - 0.002_495_388 * t,
-        1.000_002_708 + 139.978 * m,
+        latitude_scale,
         1.0,
     ];
     // Every harmonic order is in -6..=6. Reuse powers of the four
@@ -360,22 +308,34 @@ pub(crate) fn lunar_longitude(t: f64, nutation: f64) -> f64 {
         }
         values
     });
-    let mut correction = 0.0;
-    for &(amplitude, orders) in LUNAR_TERMS {
+    let harmonic = |orders: [i32; 4]| {
         let mut angle = 0.0;
         let mut scale = 1.0;
         for ((arg, values), order) in args.iter().zip(powers.iter()).zip(orders) {
             angle += arg * f64::from(order);
-            let Some(value) = usize::try_from(order.unsigned_abs())
+            scale *= usize::try_from(order.unsigned_abs())
                 .ok()
                 .and_then(|index| values.get(index))
-            else {
-                return f64::NAN;
-            };
-            scale *= value;
+                .unwrap_or(&f64::NAN);
         }
-        correction += amplitude * scale * angle.sin();
+        let (sin, cos) = angle.sin_cos();
+        (scale * sin, scale * cos)
+    };
+    let mut correction = 0.0;
+    let mut latitude_argument = 0.0;
+    let mut latitude_factor = 18518.511 + 1.189;
+    let mut parallax = 3422.7;
+    for &([longitude, argument, factor, sine_parallax], orders) in LUNAR_TERMS {
+        let (sin, cos) = harmonic(orders);
+        correction += longitude * sin;
+        latitude_argument += argument * sin;
+        latitude_factor += factor * cos;
+        parallax += sine_parallax * cos;
     }
+    let latitude_terms: f64 = LUNAR_LATITUDE_TERMS
+        .iter()
+        .map(|&(amplitude, orders)| amplitude * harmonic(orders).0)
+        .sum();
     for (amplitude, phase, frequency) in [
         (0.82, 0.7736, -62.5512),
         (0.31, 0.0466, -125.1025),
@@ -391,10 +351,15 @@ pub(crate) fn lunar_longitude(t: f64, nutation: f64) -> f64 {
     ] {
         correction += amplitude * sin_turn(phase + frequency * t);
     }
-    // In ecliptic-of-date longitude the nutation/obliquity rotation
-    // reduces to adding nutation in longitude; latitude and distance
-    // terms are not required for this restricted output.
-    (mean + correction * ARCSEC + nutation).to_degrees()
+    let argument = node_distance + latitude_argument * ARCSEC;
+    let latitude = latitude_scale * latitude_factor * argument.sin()
+        - 6.24 * (3.0 * argument).sin()
+        + latitude_terms;
+    LunarPosition {
+        longitude: mean + correction * ARCSEC,
+        latitude: latitude * ARCSEC,
+        distance: EARTH_RADIUS_KM / KM_PER_AU / (ARCSEC * 0.999_953_253 * parallax),
+    }
 }
 
 pub(crate) fn vsop(series: &[&[[f64; 3]]], t: f64) -> f64 {
@@ -441,8 +406,7 @@ pub(crate) fn rotate_to_equatorial([x, y, z]: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-// Precess the J2000 equatorial vector to mean equator of date, then
-// rotate to mean ecliptic. Nutation in longitude is applied separately.
+/// Precess a J2000 equatorial vector to the mean equator of date.
 #[expect(
     clippy::suboptimal_flops,
     reason = "Preserve the validated non-fused floating-point arithmetic order"
@@ -451,7 +415,7 @@ pub(crate) fn rotate_to_equatorial([x, y, z]: [f64; 3]) -> [f64; 3] {
     clippy::many_single_char_names,
     reason = "Mathematical symbols follow the reference formula for auditability"
 )]
-pub(crate) fn ecliptic_of_date([x, y, z]: [f64; 3], t: f64, nutation: f64) -> f64 {
+pub(crate) fn precess([x, y, z]: [f64; 3], t: f64) -> [f64; 3] {
     let o = 84381.406 * ARCSEC;
     let psi = ((((-951e-10 * t + 132_851e-9) * t - 0.001_140_45) * t - 1.079_006_9) * t
         + 5_038.481_507)
@@ -475,8 +439,19 @@ pub(crate) fn ecliptic_of_date([x, y, z]: [f64; 3], t: f64, nutation: f64) -> f6
         + (-m * u * a + p * d * l * a - c * p * h) * y
         + (-m * u * c + p * d * l * c + a * p * h) * z;
     let pz = u * h * x + (-h * l * a - c * d) * y + (-h * l * c + d * a) * z;
+    [px, py, pz]
+}
+
+/// Ecliptic longitude of date in degrees, from a J2000 equatorial vector.
+/// In longitude, the nutation rotation reduces to adding its own term.
+#[expect(
+    clippy::suboptimal_flops,
+    reason = "Preserve the validated non-fused floating-point arithmetic order"
+)]
+pub(crate) fn ecliptic_of_date(vector: [f64; 3], t: f64, nutation: f64) -> f64 {
+    let [x, y, z] = precess(vector, t);
     let eps = mean_obliquity(t);
-    ((py * eps.cos() + pz * eps.sin()).atan2(px) + nutation).to_degrees()
+    ((y * eps.cos() + z * eps.sin()).atan2(x) + nutation).to_degrees()
 }
 
 // Reuse the initial geometric Earth vector in the light-time iteration.

@@ -1,4 +1,3 @@
-import * as Astronomy from 'astronomy-engine';
 import {describeEvent, DISCLAIMER} from './interpretations.mjs';
 import {describeAspectPair,PLANET_ROLES} from './aspect-readings.mjs';
 import {searchCities, normalizePlace} from './places.mjs';
@@ -83,6 +82,20 @@ export function transitSnapshot(profile,instant,mode='tropical',houseSystem='pla
 }
 
 export function moonPhase(date) {return activeProvider().moonPhase(date);}
+/** Lit part of the lunar disc, from 0 to 1. */
+export function moonIlluminatedFraction(date) {return activeProvider().moonIlluminatedFraction(date);}
+/** Next quarter: 0 new, 1 first quarter, 2 full, 3 last quarter. */
+export function nextMoonQuarter(date) {return activeProvider().nextMoonQuarter(date);}
+/** Quarters from a date, in order. Six days are always less than the gap between two of them. */
+export function moonQuarters(date,count) {
+  const quarters=[];
+  for(let from=date;quarters.length<count;from=new Date(quarters.at(-1).at.getTime()+6*DAY))quarters.push(nextMoonQuarter(from));
+  return quarters;
+}
+/** First 'rise' or 'set' of the upper edge at a place, or null within limitDays. */
+export function nextCrossing(body,place,event,date,limitDays) {return activeProvider().nextCrossing(body,place,event,date,limitDays);}
+/** Next passage at the highest point for a place (latitude, longitude, height in metres). */
+export function nextCulmination(body,place,date) {return activeProvider().nextCulmination(body,place,date);}
 
 /** Daily, glanceable sky at noon in the device's selected civil timezone.
  * Natal location and hour do not change today's physical sky.
@@ -170,16 +183,8 @@ export function upcomingMoonPhases(start,zone='UTC',mode='tropical'){
   if(!Number.isFinite(date.getTime()))throw new Error('Date lunaire invalide');
   if(!['tropical','sidereal'].includes(mode))throw new Error('Zodiaque invalide');
   const names=['Nouvelle Lune','Premier quartier','Pleine Lune','Dernier quartier'];
-  let current=Astronomy.SearchMoonQuarter(date);
-  const timeline=[];
-  for(let index=0;index<4;index++){
-    const at=current.time.date;
-    timeline.push({name:names[current.quarter],quarter:current.quarter,
-      at:at.toISOString(),day:isoDay(at,zone),
-      moonLongitude:longitude('Moon',at,mode)});
-    current=Astronomy.NextMoonQuarter(current);
-  }
-  return timeline;
+  return moonQuarters(date,4).map(({quarter,at})=>({name:names[quarter],quarter,
+    at:at.toISOString(),day:isoDay(at,zone),moonLongitude:longitude('Moon',at,mode)}));
 }
 
 /** Continuous automatic-orb window around a specific contact.
@@ -331,25 +336,16 @@ export function calculateMonth(profile,year,month,mode='tropical',orb='auto',opt
       }
     }
   }
-  // Astronomy Engine calculates true lunar quarter instants directly, not via a lookup table.
-  let phase=Astronomy.SearchMoonQuarter(new Date(start));
-  for(let i=0;i<18&&phase.time.date.getTime()<end;i++){
+  // The engine searches the true lunar quarter instants, not a lookup table.
+  for(const {quarter,at} of moonQuarters(new Date(start),6)){
+    if(at.getTime()>=end)break;
     const labels=['Nouvelle Lune','Premier quartier','Pleine Lune','Dernier quartier'];
-    addMoment(phases,{type:'moon',name:labels[phase.quarter],at:phase.time.date.toISOString(),
-      moonLongitude:longitude('Moon',phase.time.date,mode)});
-    phase=Astronomy.NextMoonQuarter(phase);
+    addMoment(phases,{type:'moon',name:labels[quarter],at:at.toISOString(),
+      moonLongitude:longitude('Moon',at,mode)});
   }
   // Exact events may have duplicates at shared sample boundaries; filter by key+minute.
   const seen=new Set();for(const day of Object.values(days))day.exact=day.exact.filter(e=>{const k=`${e.body}:${e.natal}:${e.aspect}:${e.at.slice(0,16)}`;if(seen.has(k))return false;seen.add(k);return true;});
   return {year,month,mode,orb,chart,days,exact:exact.length,stations:stations.length,phases:phases.length,
     approximateNatal:!chart.timeKnown,calculatedAt:new Date().toISOString()};
 }
-if(typeof window!=='undefined')window.ASTRA_ENGINE={Astronomy:{
-  Illumination:Astronomy.Illumination,
-  MoonPhase:moonPhase,
-  NextMoonQuarter:Astronomy.NextMoonQuarter,
-  Observer:Astronomy.Observer,
-  SearchHourAngle:Astronomy.SearchHourAngle,
-  SearchMoonQuarter:Astronomy.SearchMoonQuarter,
-  SearchRiseSet:Astronomy.SearchRiseSet
-},engineId,loadRustEngine,selectEngine,compareEngines,angularDistance,mod,longitude,signNames,isoDay,BODIES,BODY_FR,describeAspectPair,PLANET_ROLES,natalChart,calculateMonth,moonPhase,dailySky,sunSignIngress,moonSignChanges,upcomingMoonPhases,transitContactWindow,secondaryProgressions,compositeMidpoints,formatSign,validateProfile,localToUtc,describeEvent,DISCLAIMER,searchCities,normalizePlace,houseOf,layoutPlanetLabels,MIN_LABEL_SPACING_DEGREES,groupWheelPlanets,formatSignExact,formatOrbExact,filterNatalAspects,natalDistribution,natalDignities,describeNatalPillar,describeNatalPlanet,describeNatalHouse,describeNatalAspect,NATAL_ASPECT_FILTERS,transitSnapshot,HOUSE_SYSTEMS};
+if(typeof window!=='undefined')window.ASTRA_ENGINE={moonIlluminatedFraction,moonQuarters,nextCrossing,nextCulmination,engineId,loadRustEngine,selectEngine,compareEngines,angularDistance,mod,longitude,signNames,isoDay,BODIES,BODY_FR,describeAspectPair,PLANET_ROLES,natalChart,calculateMonth,moonPhase,dailySky,sunSignIngress,moonSignChanges,upcomingMoonPhases,transitContactWindow,secondaryProgressions,compositeMidpoints,formatSign,validateProfile,localToUtc,describeEvent,DISCLAIMER,searchCities,normalizePlace,houseOf,layoutPlanetLabels,MIN_LABEL_SPACING_DEGREES,groupWheelPlanets,formatSignExact,formatOrbExact,filterNatalAspects,natalDistribution,natalDignities,describeNatalPillar,describeNatalPlanet,describeNatalHouse,describeNatalAspect,NATAL_ASPECT_FILTERS,transitSnapshot,HOUSE_SYSTEMS};

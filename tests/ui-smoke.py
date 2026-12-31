@@ -447,19 +447,26 @@ def settings_apply_themes_scenes_and_restore_focus(app):
     assert page.locator('#app.night').count() and stored(page)['appearance'] == 'system'
 
 
-def natal_text(page):
-    """Every text and coordinate drawn from the engine on Mon ciel."""
-    tab(page, 'theme')
-    drawn = page.locator('main article.theme').evaluate('e=>e.outerHTML')
-    tab(page, 'jour')
-    return re.sub(r'\bwater\d+', 'water', drawn)  # gradient ids count redraws
+def engine_drawings(page):
+    """Texts and coordinates drawn from the engine: sky times, both calendars and the birth chart."""
+    drawn = {}
+    # The interface remembers opened panes, so only the second visit is comparable.
+    for screen in ('sky', 'planet', 'calendar', 'calendar-moon', 'natal', 'natal-aspects') * 2:
+        reset(page)
+        open_screen(page, screen)
+        settle(page)
+        html = page.locator('main').evaluate('e=>e.outerHTML')
+        html = re.sub(r'\bwater\d+', 'water', html)  # gradient ids count redraws
+        drawn[screen] = re.sub(r'\d+\.\d{7,}', lambda number: f'{float(number[0]):.6f}', html)
+    reset(page)
+    return drawn
 
 
 @scenario
 def rust_test_engine_is_opt_in_reversible_and_survives_a_restart(app):
     page = app()
     engine = lambda: page.evaluate('window.ASTRA_ENGINE.engineId()')
-    usual, before, data = engine(), natal_text(page), stored(page)
+    usual, before, data = engine(), engine_drawings(page), stored(page)
     assert usual.startswith('astronomy-engine')
     page.locator('#gear').click()
     option = page.locator('#engineOption')
@@ -470,10 +477,10 @@ def rust_test_engine_is_opt_in_reversible_and_survives_a_restart(app):
     option.scroll_into_view_if_needed()
     page.screenshot(path=str(SHOTS / 'settings-rust-engine-393.png'))
     page.keyboard.press('Escape')
-    assert engine() != usual and natal_text(page) == before
+    assert engine() != usual and engine_drawings(page) == before
     page.reload()
     page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
-    assert engine() != usual and natal_text(page) == before and stored(page) == data
+    assert engine() != usual and engine_drawings(page) == before and stored(page) == data
     page.locator('#gear').click()
     option.locator('[data-do="engine:0"]').click()
     page.reload()

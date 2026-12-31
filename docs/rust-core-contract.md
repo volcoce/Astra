@@ -39,15 +39,21 @@ The scalar WASM exports are additive to ABI version 1 and return NaN for unsuppo
 | `astra_body_longitude(body, unix_ms, zodiac)` | Degrees in [0, 360). `body` is the index in `BODY_IDS`; `zodiac` is 0 for tropical, 1 for approximate sidereal. |
 | `astra_moon_phase(unix_ms)` | Moon minus Sun, degrees in [0, 360). |
 | `astra_sidereal_time(unix_ms)` | Hours in [0, 24). |
+| `astra_moon_illuminated_fraction(unix_ms)` | Lit part of the lunar disc, 0 to 1. |
+| `astra_next_moon_quarter(unix_ms, field)` | Field 0: quarter (0 new, 1 first, 2 full, 3 last). Field 1: its Unix milliseconds. |
+| `astra_next_crossing(body, latitude, longitude, height, direction, unix_ms, limit_days)` | Next rise (direction 0) or set (1) in Unix milliseconds. Positive infinity when it does not happen within `limit_days` (0 to 366). |
+| `astra_next_culmination(body, latitude, longitude, height, unix_ms)` | Next highest passage in Unix milliseconds. |
+
+`sky_events` ports the reference searches for these events, with their 0.1-second threshold and refraction model. Heights are metres above sea level, from −500 to 11,000. WASM parity compares 601 instants across the domain and the whole globe, poles included, within one millisecond.
 
 The planetary series and Pluto states in `analytical_tables.rs` are generated from the locked npm package by `node scripts/generate-ephemeris-tables.mjs`; `npm test` fails if they differ. WASM parity compares 4,097 instants across the whole domain, within 1e-7 degrees (hours for sidereal time).
 
 ## Test engine in preview builds
 
-`astro/ephemeris-provider.mjs` owns the engine choice. It supplies body longitudes, moon phase and Placidus houses with their angles to `astro/runtime.mjs`. Everything built on them follows the choice: natal chart, daily sky, sign changes and aspects.
+`astro/ephemeris-provider.mjs` owns the engine choice. It is the only application module that imports `astronomy-engine`. It supplies body longitudes, moon phase, lit fraction and quarters, rise, set and culmination, and Placidus houses with their angles to `astro/runtime.mjs`. Everything built on them follows the choice: natal chart, daily sky, sign changes and aspects.
 
 - JavaScript is the default. The settings option loads `astra_core.wasm`, checks ABI version 1, ephemeris version 1 and the required exports, then selects Rust.
-- Still JavaScript with either engine: rise, set and culmination, lunar quarters, illuminated fraction, aspect selection, equal and whole-sign divisions, civil time.
+- Still JavaScript with either engine: aspect selection, retrograde and sign-change rules, equal and whole-sign divisions, civil time.
 - An unsupported Rust value throws. It is never replaced by a JavaScript value for one calculation. If loading or startup fails, the app returns to JavaScript for good and says so in settings.
 - The choice is stored under `astra-engine-test`, outside `astra-public-v1` and backups. Calculated positions are not stored, so switching back needs no migration.
 - `app/preview-runtime-assets.txt` packages the module in debug builds only. Without the file, settings do not show the option.
@@ -57,7 +63,7 @@ Retire this double path when [#56](https://github.com/volcoce/Astra/issues/56) r
 ## Existing JavaScript API inventory
 
 - `astro/core.mjs`: `mod`, `signed`, `angularDistance`, `BODY_IDS`, `ASPECTS`, `TARGETS`, `lahiriApprox`, `zodiacLongitude`, `signNames`, `locationLabel`, `formatSign`, `wallFields`, `localToUtc`, `isoDay`, `validateProfile`.
-- `astro/runtime.mjs`: `BODIES`, `BODY_FR`, `TRANSIT_ORB_POLICY`, `automaticTransitOrb`, `tropicalLongitude`, `longitude`, `natalChart`, `transitSnapshot`, `moonPhase`, `dailySky`, `sunSignIngress`, `moonSignChanges`, `upcomingMoonPhases`, `transitContactWindow`, `compositeMidpoints`, `secondaryProgressions`, `calculateMonth`. It also re-exports the presentation and domain functions described below.
+- `astro/runtime.mjs`: `BODIES`, `BODY_FR`, `TRANSIT_ORB_POLICY`, `automaticTransitOrb`, `tropicalLongitude`, `longitude`, `natalChart`, `transitSnapshot`, `moonPhase`, `moonIlluminatedFraction`, `nextMoonQuarter`, `moonQuarters`, `nextCrossing`, `nextCulmination`, `dailySky`, `sunSignIngress`, `moonSignChanges`, `upcomingMoonPhases`, `transitContactWindow`, `compositeMidpoints`, `secondaryProgressions`, `calculateMonth`. It also re-exports the presentation and domain functions described below.
 - `astro/natal.mjs`: `tropicalHouses`, `houseOf`, `natalAspects`, `HOUSE_SYSTEMS`, `selectHouseSystem`.
 - `astro/chart-layout.mjs`: `MIN_LABEL_SPACING_DEGREES`, `layoutPlanetLabels`, `groupWheelPlanets`.
 - `astro/natal-learning.mjs`: `NATAL_ASPECT_FILTERS`, `describeNatalPillar`, `natalDistribution`, `natalDignities`, `formatSignExact`, `formatOrbExact`, `filterNatalAspects`, `describeNatalPlanet`, `describeNatalHouse`, `describeNatalAspect`.
@@ -67,7 +73,7 @@ Retire this double path when [#56](https://github.com/volcoce/Astra/issues/56) r
 
 The JavaScript core owns the frozen `BODY_IDS` order and the five major `ASPECTS`. The runtime keeps a separate mutable `BODIES` copy for compatibility. Contact angles use the undirected 0–180° range. Only exact event searches use additional mirrored targets on the 360° circle. [Catalog tests](../tests/engine-catalog.test.mjs) pin body order, labels, glyphs and angles independently.
 
-The browser interface `window.ASTRA_ENGINE` is defined at the end of `astro/runtime.mjs`. Its contract, including `astra-public-v1` persistence and French UI strings, remains unchanged. This inventory does not authorize removal of any JavaScript export.
+The browser interface `window.ASTRA_ENGINE` is defined at the end of `astro/runtime.mjs`. Its contract, including `astra-public-v1` persistence and French UI strings, remains unchanged, except that direct engine functions replace the former `Astronomy` group, which only the interface used. This inventory does not authorize removal of any JavaScript export.
 
 ## Target division of responsibilities
 
