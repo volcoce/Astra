@@ -77,6 +77,8 @@ public final class MainActivity extends Activity {
         if (root != null) root.setBackgroundColor(background);
         if (webView != null) webView.setBackgroundColor(background);
         if (Build.VERSION.SDK_INT >= 30) {
+            // Android 11 throws unless the decor view exists; this runs before setContentView.
+            getWindow().getDecorView();
             WindowInsetsController controller = getWindow().getInsetsController();
             if (controller != null) {
                 controller.setSystemBarsAppearance(dark ? 0 : LIGHT_BAR_FLAGS, LIGHT_BAR_FLAGS);
