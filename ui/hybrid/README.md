@@ -6,4 +6,4 @@ The HTML entry point loads one CSS bundle from screen.css and profile.css. The e
 
 Storage keeps astra-public-v1. On first load, migrate the preview journal once, combining distinct notes in chronological source order (original then preview) and taking the union of tags. Preview mood and energy take precedence on collisions. The original journal is archived in the full backup, including five-level energy values. Drafts and personal events remain stored but have no dedicated editor. Deleting the entire journal also clears the archive and drafts. Export a full backup before downgrading.
 
-Run python tests/ui-hybrid.py against npm run dev. The previous visual reference images and tests targeting the retired shell require separate review before merging.
+Run python tests/ui-hybrid.py against npm run dev. The other [browser suites](../../VISUAL_QA.md) start their own server. The retired four-tab shell, its styles and its tests are gone. Only the migration and backup of data saved by it remain.
