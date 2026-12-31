@@ -16,17 +16,3 @@ test('P4 final matrix is mandatory and publishes diagnostics even on failure',()
  assert.match(matrix,/axe\.run/);
  assert.match(matrix,/astra\.bundle\.css/);
 });
-
-// Table-tint contrast is now covered by tests/ui-p0-visual.test.mjs.
-test('P4: labels use the semantic foreground of their actual surface',()=>{
- const style=read('app/src/main/assets/style.css'),atlas=read('app/src/main/assets/atlas-ui.css');
- const journal=read('app/src/main/assets/astra-p2-navigation.css'),theme=read('app/src/main/assets/theme.css');
- assert.match(journal,/\.mood span:last-child\{[^}]*color:inherit/);
- assert.doesNotMatch(theme,/\.mood span:last-child/);
- assert.match(style,/\.position-planet>span\{[^}]*color:inherit/);
- assert.match(style,/\.wheel-ring-legend\{[^}]*color:var\(--astra-muted\)/);
- assert.match(style,/\.unknown-time-toggle\{[^}]*color:var\(--astra-ink\)/);
- assert.match(style,/\.natal-compare-zone\{[^}]*color:var\(--astra-muted\)/);
- assert.doesNotMatch(atlas,/\.natal-compare-zone\{[^}]*color:/);
- assert.doesNotMatch(atlas,/\.unknown-time-toggle\{[^}]*color:/);
-});

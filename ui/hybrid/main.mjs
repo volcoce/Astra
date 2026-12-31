@@ -1,5 +1,6 @@
 import shell from './shell.html'
 import {editBirth} from './profile.mjs'
+import {civilDayEdges} from './civil-day.mjs'
 import {readState, updateState, loadJournal, mergeJournal, clearJournal} from './storage.mjs'
 
 window.startAstra=function(E){
@@ -167,7 +168,7 @@ const dateHead=(title,mo=false)=>'<div class="head">'+[-1,0,1].map(n=>n?btn((mo?
 const todayLink=()=>day===nowDay()?'':btn('today','Aujourd’hui','action')
 const status=msg=>{$('#status').textContent=msg}
 gear.innerHTML=icon('<path d="'+Array.from({length:32},(_,i)=>{let r=i%4<2?10:7.6,v=(i-.5)*Math.PI/16;return (i?'L':'M')+(12+Math.cos(v)*r)+' '+(12+Math.sin(v)*r)}).join('')+'Z"/><circle cx="12" cy="12" r="3.3"/>')
-function paper(){dark=themeChoice===2||(themeChoice===0&&sys.matches);app.classList.toggle('night',dark);document.documentElement.style.colorScheme=dark?'dark':'light';window.ASTRA_NATIVE_UI?.setDarkMode?.(dark)}
+function paper(){dark=themeChoice===2||(themeChoice===0&&sys.matches);app.classList.toggle('night',dark);document.documentElement.style.colorScheme=dark?'dark':'light';document.querySelector('meta[name="theme-color"]').content=getComputedStyle(app).getPropertyValue('--paper').trim();window.ASTRA_NATIVE_UI?.setDarkMode?.(dark)}
 const clamp01=x=>Math.max(0,Math.min(x,1)),smooth=x=>{x=clamp01(x);return x*x*(3-2*x)}
 let demoMoon=false,priorScene=0,skyState,frameTimer
 function solarClock(d){
@@ -316,8 +317,8 @@ function artwork(home=false){
 function nextSign(body,from){
  let sign=t=>Math.floor(E.mod(E.longitude(body,new Date(t)))/30),a=sign(+from)
  return memo('next'+body+day+a,()=>{let l=+from,r=l;do{l=r;r+=6*3600000}while(sign(r)===a)
-  while(r-l>1000){let m=(l+r)/2;if(sign(m)===a)l=m;else r=m}
-  let at=new Date(r);return signAt(E.longitude(body,at))+' · '+dtf(paris(at))+' à '+hm(at)})
+  while(r-l>1){let m=(l+r)/2;if(sign(m)===a)l=m;else r=m}
+  let at=new Date(r);return signAt(E.longitude(body,at))+' · '+dtf(paris(at))+' à '+lunarHour({at})})
 }
 function arc(time,body='Moon'){
  const sun=body==='Sun'
@@ -367,7 +368,7 @@ function dayAspects(date){
     let x=E.mod(lon[i][n-1]-lon[j][n-1]-angle+180)-180,y=E.mod(lon[i][n]-lon[j][n]-angle+180)-180
     if((x<0)===(y<0)||Math.abs(x-y)>180)continue
     let l=times[n-1],r=times[n]
-    while(r-l>30000){let mid=(l+r)/2;if((gap(planets[i],planets[j],angle,mid)<0)===(x<0))l=mid;else r=mid}
+    while(r-l>10){let mid=(l+r)/2;if((gap(planets[i],planets[j],angle,mid)<0)===(x<0))l=mid;else r=mid}
     out.push({a:planets[i],b:planets[j],symbol,name,at:r})
    }
   }
@@ -386,7 +387,7 @@ function exactAt(p,other,m,t){
  let f=x=>wrap(lonAt(p,x)-other(x)-m.side*m.kind[0]),step=p==='Moon'?21600000:86400000,now=f(t)
  for(let n=1;n<=60;n++)for(let dir of [1,-1]){
   let x=t+dir*n*step,y=t+dir*(n-1)*step,fx=f(x),fy=f(y)
-  if((fx<0)!==(fy<0)&&Math.abs(fx-fy)<180){let l=Math.min(x,y),r=Math.max(x,y),neg=f(l)<0;while(r-l>30000){let c=(l+r)/2;if((f(c)<0)===neg)l=c;else r=c}return r}
+  if((fx<0)!==(fy<0)&&Math.abs(fx-fy)<180){let l=Math.min(x,y),r=Math.max(x,y),neg=f(l)<0;while(r-l>10){let c=(l+r)/2;if((f(c)<0)===neg)l=c;else r=c}return r}
  }
  return null
 }
@@ -666,8 +667,8 @@ function balance(){
 }
 const profileLine=()=>'<div class="between natalBanner">'+landscape(1)+'<p>'+(profile?escapeText(profile.city)+' · '+dtf(profile.date)+' '+profile.date.slice(0,4)+(profile.unknown?' · heure inconnue':' · '+escapeText(profile.time)):'Thème natal · Profil d’exemple')+'</p>'+btn('profile',profile?'Modifier':'Saisir ma naissance','action')+'</div>'
 function natalNoTime(){
- const moonAt=t=>signAt(E.longitude('Moon',E.localToUtc(profile.date,t,profile.timezone)))
- const a=moonAt('00:00'),b=moonAt('23:59'),p=planets[choice%planets.length]
+ const [a,b]=civilDayEdges(E,profile.date,profile.timezone).map(at=>signAt(E.longitude('Moon',at)))
+ const p=planets[choice%planets.length]
  let detail=p==='Moon'&&a!==b?a+' ou '+b:pos(chart.positions[p])
  return artwork()+'<section class="sheet"><h1>Mon ciel</h1>'+profileLine()+'<p class="sep">Heure inconnue. Positions calculées à midi, sans Ascendant ni maisons.</p>'+selectionBar(titles[p]+rxInline(p),detail)+balance()+'</section>'
 }
@@ -684,6 +685,7 @@ function popup(title,body){
  if(!dlg.open)restore=document.activeElement?.dataset.do
  dlg.innerHTML='<div class="between"><h2 id="titre">'+title+'</h2>'+btn('close',icon('<path d="M6 6l12 12M6 18 18 6"/>'),'arrow','Fermer')+'</div>'+body
  if(!dlg.open)dlg.showModal()
+ else dlg.querySelector('button').focus()
 }
 function birthEditor(){
  editBirth({E,profile:savedProfile,popup,dialog:dlg,save(next){

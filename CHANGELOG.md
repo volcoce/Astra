@@ -2,6 +2,11 @@
 
 Ce fichier résume les grandes évolutions du projet. Il ne décrit **pas** les fonctionnalités actuellement garanties : pour cela, consulter le [README](README.md) et le code de la branche `main`. L'historique exhaustif des modifications reste disponible dans les commits Git.
 
+## Non publié — Interface à cinq onglets
+- Une seule interface : Mon ciel, Calendrier, Ce jour, Journal et Explorer. L'ancienne interface à quatre onglets est retirée.
+- Les journaux existants sont migrés. Les événements personnels et les brouillons restent enregistrés et sauvegardés, sans éditeur dédié.
+- Ne sont plus proposés : la comparaison de deux dates, le zodiaque sidéral, le choix du système de maisons, les deux palettes de couleurs et l'écran de diagnostic.
+
 ## 0.8.17 — Calendrier solaire
 - Les jours de transition entre signes solaires sont représentés moitié/moitié dans la grille. L'heure astronomique réelle est conservée séparément.
 - **Modification postérieure à 0.8.17 :** retrait intégral de la fonctionnalité indépendante « Aspect solaire exact » (événements solaires exacts vers le natal, indicateurs, libellés et styles).

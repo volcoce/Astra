@@ -17,9 +17,11 @@ test('local preview serves HTML, JS, CSS and rejects invalid methods', async () 
     const js = await fetch(url + '/app.js');
     assert.equal(js.status, 200);
     assert.match(js.headers.get('content-type'), /javascript/);
-    assert.ok((await js.text()).length > 1000);
-    const css = await fetch(url + '/style.css');
+    assert.match(await js.text(), /window\.startAstra/);
+    const css = await fetch(url + '/astra.bundle.css');
     assert.equal(css.status, 200);
+    assert.match(css.headers.get('content-type'), /text\/css/);
+    assert.equal((await fetch(url + '/style.css')).status, 404);
     assert.equal((await fetch(url + '/missing-file')).status, 404);
     const catalog=await fetch(url+'/ui-catalog/');
     assert.equal(catalog.status,200);

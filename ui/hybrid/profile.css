@@ -12,10 +12,10 @@
   border: 1.5px solid currentColor;
   border-radius: 12px;
   min-width: 0;
-  min-height: 44px;
+  min-height: 48px;
   width: 100%;
 }
-#birthForm .unknown { display: flex; align-items: center; }
+#birthForm .unknown { display: flex; align-items: center; min-height: 48px; }
 #birthForm input[type="checkbox"] { width: 20px; }
 #birthForm [hidden] { display: none; }
-#birthForm button { min-height: 44px; overflow-wrap: anywhere; }
+#birthForm button { min-height: 48px; overflow-wrap: anywhere; }
