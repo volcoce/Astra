@@ -5,6 +5,9 @@ import android.annotation.SuppressLint;
 import android.webkit.JavascriptInterface;
 import android.window.OnBackInvokedDispatcher;
 import android.content.pm.ApplicationInfo;
+import android.content.ActivityNotFoundException;
+import android.content.ContentResolver;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.content.res.Configuration;
@@ -13,9 +16,12 @@ import android.view.WindowInsetsController;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -23,20 +29,32 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
+import androidx.webkit.WebMessageCompat;
 import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
 /**
  * Conteneur natif minimal : actifs locaux HTTPS, réseau autorisé seulement pour le géocodage de villes.
- * Le seul pont natif active le contraste des icônes système. Aucun accès aux fichiers, comptes ou réseau.
+ * Deux ponts natifs : le contraste des icônes système et l'enregistrement d'une sauvegarde.
+ * Les fichiers passent toujours par le sélecteur du système, sans permission de stockage.
  */
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
-    private static final String BASE = "https://" + HOST + "/assets/";
+    private static final String ORIGIN = "https://" + HOST;
+    private static final String BASE = ORIGIN + "/assets/";
+    private static final int OPEN_BACKUP = 1, SAVE_BACKUP = 2;
+    // Static: rotating the system picker recreates this activity before the result arrives.
+    private static NativeBackupFile pendingSave;
+    private ValueCallback<Uri[]> pendingOpen;
     private WebView webView;
     private FrameLayout root;
     // Raw physical pixels from Android, converted to CSS pixels for the WebView.
@@ -100,6 +118,77 @@ public final class MainActivity extends Activity {
                 }
             });
         }
+    }
+
+    /** The page cannot download a blob from a WebView: it hands the text over instead. */
+    private void installBackupBridge() {
+        // The page reports an outdated WebView when this object is missing.
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
+        WebViewCompat.addWebMessageListener(webView, "ASTRA_NATIVE_FILES", Collections.singleton(ORIGIN),
+                (view, message, source, isMainFrame, reply) -> {
+                    if (!isMainFrame || message.getType() != WebMessageCompat.TYPE_STRING) return;
+                    NativeBackupFile file = NativeBackupFile.parse(message.getData());
+                    if (file == null) return;
+                    pendingSave = file;
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/json")
+                            .putExtra(Intent.EXTRA_TITLE, file.name);
+                    if (!openSystemPicker(intent, SAVE_BACKUP)) pendingSave = null;
+                });
+    }
+
+    private boolean openSystemPicker(Intent intent, int request) {
+        try {
+            startActivityForResult(intent, request);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException error) {
+            announce(this, "Aucun sélecteur de fichiers disponible.");
+            return false;
+        }
+    }
+
+    private static void announce(Context context, String text) {
+        Toast.makeText(context, text, Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if (request == OPEN_BACKUP) {
+            ValueCallback<Uri[]> callback = pendingOpen;
+            pendingOpen = null;
+            // WebView requires an answer even when the picker is cancelled.
+            if (callback != null) callback.onReceiveValue(uri == null ? null : new Uri[] {uri});
+            else if (uri != null) announce(this, "Lecture interrompue. Choisis de nouveau le fichier.");
+        } else if (request == SAVE_BACKUP) {
+            NativeBackupFile file = pendingSave;
+            pendingSave = null;
+            if (uri != null) saveBackup(file, uri);
+        }
+    }
+
+    private void saveBackup(NativeBackupFile file, Uri uri) {
+        Context context = getApplicationContext();
+        // Cloud document providers may block while writing.
+        new Thread(() -> {
+            // No file means Android ended the process while the picker was open.
+            boolean saved = file != null && write(context.getContentResolver(), uri, file.text);
+            new Handler(Looper.getMainLooper()).post(() -> announce(context, saved
+                    ? "Sauvegarde enregistrée."
+                    : "Sauvegarde non enregistrée. Recommence."));
+        }).start();
+    }
+
+    private static boolean write(ContentResolver resolver, Uri uri, String text) {
+        try (OutputStream output = resolver.openOutputStream(uri, "wt")) {
+            if (output == null) return false;
+            output.write(text.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException | RuntimeException error) {
+            return false;
+        }
+        return true;
     }
 
     private static boolean isAttributionLink(Uri uri) {
@@ -214,6 +303,7 @@ public final class MainActivity extends Activity {
         });
 
         webView.addJavascriptInterface(new NativeUiBridge(), "ASTRA_NATIVE_UI");
+        installBackupBridge();
         root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         root.requestApplyInsets();
@@ -233,7 +323,20 @@ public final class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setGeolocationEnabled(false);
         settings.setSafeBrowsingEnabled(true);
-        webView.setWebChromeClient(new WebChromeClient()); // confirm() pour restaurer le journal
+        webView.setWebChromeClient(new WebChromeClient() { // confirm() pour restaurer le journal
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (pendingOpen != null) pendingOpen.onReceiveValue(null);
+                pendingOpen = callback;
+                // Providers disagree on the JSON media type; the page validates the content.
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*");
+                if (openSystemPicker(intent, OPEN_BACKUP)) return true;
+                pendingOpen = null;
+                return false;
+            }
+        });
 
         boolean debugging = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(debugging);

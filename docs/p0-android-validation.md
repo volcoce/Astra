@@ -7,6 +7,7 @@ Prévisualisation signée de test uniquement, pas une version de production. Ins
 3. Effectuer au moins 20 changements d'onglet, de jour et de mois, déployer et refermer le ciel plusieurs fois, et noter les saccades visibles. L'application n'a plus d'écran de diagnostic : utiliser la mesure ADB ci-dessous.
 4. Si ADB est disponible, mesurer le rendu réel de l'activité avec `adb shell dumpsys gfxinfo org.astra.publicapp.preview reset` avant les gestes puis `adb shell dumpsys gfxinfo org.astra.publicapp.preview framestats`. Conserver le rapport et noter les éventuelles frames lentes. Le rendu du WebView peut nécessiter un profil Perfetto pour vérifier le compositeur. Aucun seuil FPS n'est déclaré atteint avant observation sur l'appareil.
 5. Le rapport final doit identifier les défauts restants, et confirmer la signature, la conservation des données et la fluidité.
+6. Avec un profil fictif, toucher « Sauvegarder mes données », choisir un dossier et vérifier le message « Sauvegarde enregistrée. ». Effacer les données, toucher « Restaurer une sauvegarde », choisir le fichier et vérifier que le profil et le journal sont revenus. Répéter en annulant le sélecteur, puis en tournant le téléphone pendant qu'il est ouvert.
 
 Optimisation native : pas de nouvelle injection de safe-area lorsque les valeurs CSS n'ont pas changé ; l'injection est rejouée en fin de chargement. Éviter les mises à jour redondantes de thème et de padding clavier.
 ## Commit-linked evidence
