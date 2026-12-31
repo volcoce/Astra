@@ -263,3 +263,25 @@ test('backup, reset and restore work with the vault', async () => {
   assert.equal(JSON.parse(backup).format, key)
   assert.equal(app.values.has(key), false)
 })
+
+test('a failing test engine is dropped even when the vault makes the start asynchronous', async () => {
+  const {runInNewContext} = await import('node:vm')
+  const {readFileSync} = await import('node:fs')
+  const page = readFileSync(new URL('../app/src/main/assets/app.js', import.meta.url), 'utf8')
+  const run = async rust => {
+    const body = {textContent: '', append() {}}
+    let starts = 0
+    const window = {
+      ASTRA_ENGINE: {},
+      ASTRA_ENGINE_OPTION: {restore: () => null, abandon: () => rust && !(rust = false)},
+      startAstra: async () => { if (++starts === 1) throw Error('synthetic failure') },
+    }
+    runInNewContext(page, {window, document: {body, createElement: () => ({})}, console: {error() {}}})
+    await new Promise(setImmediate)
+    return [starts, body.textContent]
+  }
+  assert.deepEqual(await run(true), [2, ''])
+  const [starts, text] = await run(false)
+  assert.equal(starts, 1)
+  assert.match(text, /Démarrage impossible/)
+})

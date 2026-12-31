@@ -54,10 +54,6 @@ fn bisect(fn_value: impl Fn(f64) -> f64, first: f64, last: f64) -> Option<f64> {
 ///
 /// # Errors
 /// Returns an error for invalid sidereal time or a location at a geographic pole.
-#[expect(
-    clippy::suboptimal_flops,
-    reason = "Preserve the validated non-fused floating-point arithmetic order"
-)]
 pub fn tropical_houses(
     birth: BirthTime,
     location: GeoPosition,
@@ -66,6 +62,19 @@ pub fn tropical_houses(
     if !birth.allows_angles_and_houses() {
         return Ok(None);
     }
+    houses_at(birth.instant().unix_ms_f64(), location, gast).map(Some)
+}
+
+/// Known instant, already bounded by the caller's time contract.
+#[expect(
+    clippy::suboptimal_flops,
+    reason = "Preserve the validated non-fused floating-point arithmetic order"
+)]
+fn houses_at(
+    unix_ms: f64,
+    location: GeoPosition,
+    gast: f64,
+) -> Result<TropicalHouses, GeometryError> {
     if !gast.is_finite() || !(gast * 15.0).is_finite() {
         return Err(GeometryError::InvalidSiderealTime);
     }
@@ -73,7 +82,7 @@ pub fn tropical_houses(
     if lat.abs() > 89.999 {
         return Err(GeometryError::GeographicPole);
     }
-    let jd = birth.instant().unix_ms_f64() / 86_400_000.0 + 2_440_587.5;
+    let jd = unix_ms / 86_400_000.0 + 2_440_587.5;
     let centuries = (jd - 2_451_545.0) / 36525.0;
     let eps = (84381.448 - 46.8150 * centuries - 0.00059 * centuries * centuries
         + 0.001_813 * centuries * centuries * centuries)
@@ -100,7 +109,7 @@ pub fn tropical_houses(
     let ic = mc + 180.0;
     let desc = first + 180.0;
     if lat.abs() >= 66.56 || !(mc < first && first < ic && ic < desc && desc < mc + 360.0) {
-        return Ok(Some(fallback()));
+        return Ok(fallback());
     }
     let ra0 = equatorial(mc, eps).0;
     let mut cusps = [
@@ -145,20 +154,20 @@ pub fn tropical_houses(
             -norm(ra - ra0) - target
         };
         let Some(cusp) = bisect(equation, start, finish) else {
-            return Ok(Some(fallback()));
+            return Ok(fallback());
         };
         let Some(slot) = house.checked_sub(1).and_then(|index| cusps.get_mut(index)) else {
-            return Ok(Some(fallback()));
+            return Ok(fallback());
         };
         *slot = cusp;
     }
-    Ok(Some(TropicalHouses {
+    Ok(TropicalHouses {
         ascendant: asc,
         midheaven: mc,
         cusps,
         system: HouseSystem::Placidus,
         polar_fallback: false,
-    }))
+    })
 }
 
 /// Experimental scalar ABI for cross-language parity tests only.
@@ -178,18 +187,19 @@ pub extern "C" fn astra_tropical_house_value(
     gast: f64,
     field: u32,
 ) -> f64 {
-    use crate::contract::UtcInstant;
+    // A birth on 1 January 1900 east of Greenwich precedes `UtcInstant`.
+    use crate::analytical_ephemeris::EphemerisInstant;
 
     if field > 14 {
         return f64::NAN;
     }
-    let Ok(at) = UtcInstant::from_unix_ms_f64(unix_ms) else {
+    let Ok(at) = EphemerisInstant::from_unix_ms(unix_ms) else {
         return f64::NAN;
     };
     let Ok(location) = GeoPosition::new(latitude, longitude) else {
         return f64::NAN;
     };
-    let Ok(Some(houses)) = tropical_houses(BirthTime::Known(at), location, gast) else {
+    let Ok(houses) = houses_at(at.unix_ms(), location, gast) else {
         return f64::NAN;
     };
     match field {
@@ -361,6 +371,8 @@ mod tests {
         let millis = 1_767_268_800_000.0;
         assert!(astra_tropical_house_value(f64::NAN, 0.0, 0.0, 12.0, 0).is_nan());
         assert!(astra_tropical_house_value(millis + 0.5, 0.0, 0.0, 12.0, 0).is_nan());
+        // 1 January 1900, 00:00 at UTC+14, is still 1899 in UTC.
+        assert!(astra_tropical_house_value(-2_209_039_200_000.0, 1.9, 157.4, 12.0, 0).is_finite());
         assert!(astra_tropical_house_value(millis, 91.0, 0.0, 12.0, 0).is_nan());
         assert!(astra_tropical_house_value(millis, 0.0, 181.0, 12.0, 0).is_nan());
         assert!(astra_tropical_house_value(millis, 0.0, 0.0, f64::INFINITY, 0).is_nan());

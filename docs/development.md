@@ -56,7 +56,7 @@ python tests/visual-regression.py
 
 ## Rust core
 
-The app uses JavaScript. The [experimental Rust core](rust-core-contract.md) runs separately for parity testing. Keep its WASM interface out of the app until integration has been reviewed.
+The app uses JavaScript by default. Preview builds can also select the [experimental Rust core](rust-core-contract.md#test-engine-in-preview-builds) in settings. To get the option in the browser, install the Rust toolchain below, then run `bash scripts/validate.sh preview-engine`. Without that file the option stays hidden.
 
 With rustup installed, run the following stages to install Rust 1.85.1, rustfmt, Clippy and the `wasm32-unknown-unknown` target, then compare the compiled module with JavaScript.
 
@@ -81,6 +81,8 @@ Use the [Linux prerequisites](#reproduce-current-version-ci-from-a-clean-clone) 
 ```bash
 npm ci
 npm run bundle
+bash scripts/validate.sh rust-toolchain
+bash scripts/validate.sh preview-engine
 bash scripts/validate.sh android-sdk
 bash scripts/validate.sh signing
 bash scripts/validate.sh android-build
@@ -89,7 +91,7 @@ bash scripts/validate.sh android-release-security
 bash scripts/validate.sh android-supply-chain
 ```
 
-The build assembles `org.astra.publicapp.preview`, runs lint and JVM tests, then checks the XML results and APK runtime assets. The asset gate runs synthetic ZIP tests and requires the actual APK to contain exactly the files in [the Android runtime manifest](../app/runtime-assets.txt), with bytes identical to the built web inputs. Use the preview key only for local and CI tests. Never use it to sign a release.
+The build assembles `org.astra.publicapp.preview`, runs lint and JVM tests, then checks the XML results and APK runtime assets. The asset gate runs synthetic ZIP tests and requires the actual APK to contain exactly the files in [the Android runtime manifest](../app/runtime-assets.txt) and the debug-only [preview manifest](../app/preview-runtime-assets.txt), with bytes identical to the built web inputs. Use the preview key only for local and CI tests. Never use it to sign a release.
 
 ### Release manifest security baseline
 

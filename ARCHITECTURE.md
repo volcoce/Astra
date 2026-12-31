@@ -13,10 +13,11 @@ Android WebView / browser
 Rust core (rust/astra-core/)
   -> pure geometry and compatibility calculations
   -> native tests and WebAssembly parity tests
-  -> NOT connected to the production runtime yet
+  -> optional test engine in preview builds, off by default
+  -> NOT packaged in release builds
 ```
 
-ASTRA currently distributes an Android WebView shell and a browser UI. The astronomical calculations used by the app are still performed in JavaScript. Migration to Rust is **incremental and test-first**; the presence of a Rust module does not mean the application uses it.
+ASTRA currently distributes an Android WebView shell and a browser UI. The app calculates in JavaScript unless someone selects the Rust test engine in a preview build. [The ephemeris provider](astro/ephemeris-provider.mjs) is the only place where that choice is made; see [the test engine contract](docs/rust-core-contract.md#test-engine-in-preview-builds). Migration to Rust is **incremental and test-first**; the presence of a Rust module does not mean the application uses it.
 
 ## Module ownership
 

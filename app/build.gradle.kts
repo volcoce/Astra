@@ -34,7 +34,26 @@ val prepareRuntimeAssets by tasks.registering(Sync::class) {
     }
 }
 
+// Test-only engine module: packaged in debug builds, never in a release.
+val previewAssetManifest = layout.projectDirectory.file("preview-runtime-assets.txt")
+val previewAssetNames = previewAssetManifest.asFile.readLines()
+val previewAssetDirectory = layout.buildDirectory.dir("generated/astra/preview-assets")
+val preparePreviewAssets by tasks.registering(Sync::class) {
+    inputs.file(previewAssetManifest)
+    from(webAssetDirectory) {
+        include(previewAssetNames)
+    }
+    into(previewAssetDirectory)
+    doFirst {
+        previewAssetNames.forEach { name ->
+            val source = webAssetDirectory.file(name).asFile
+            check(source.isFile && source.length() > 0) { "Missing or empty preview asset: $name" }
+        }
+    }
+}
+
 android {
+    sourceSets.getByName("debug").assets.setSrcDirs(listOf(previewAssetDirectory))
     sourceSets.getByName("main").assets.setSrcDirs(listOf(runtimeAssetDirectory))
     // Fault probe implementation exists only in the explicitly isolated debug APK.
     sourceSets.getByName("debug").java.srcDir(if (encryptedStorageTest) "src/storageProbe/java" else "src/storageNormal/java")
@@ -110,9 +129,12 @@ android {
     }
 }
 
-// All Android variants use the same staged asset directory.
+// All Android variants use the same staged asset directory; debug adds the test engine.
 tasks.named("preBuild") {
     dependsOn(prepareRuntimeAssets)
+}
+tasks.matching { it.name == "preDebugBuild" }.configureEach {
+    dependsOn(preparePreviewAssets)
 }
 
 dependencies {

@@ -5,7 +5,9 @@ import {readState, updateState, replaceState, loadJournal, mergeJournal, clearJo
   usesVault, openVault} from './storage.mjs'
 import {saveFile} from './files.mjs'
 import {showStorageFailure, showMigrationPending} from './storage-recovery.mjs'
+import {abandonRust, forgetEngine, restoreEngine, showEngineOption} from './engine-option.mjs'
 
+window.ASTRA_ENGINE_OPTION={restore:restoreEngine,abandon:abandonRust}
 function start(E){
 let savedProfile=null, appearance='system'
 try {
@@ -704,7 +706,10 @@ function birthEditor(){
  }})
 }
 function settings(){
- popup('Paramètres',btn('profile',profile?'Modifier ma naissance':'Saisir ma naissance','outline')+'<h3 class="gap">Thème</h3>'+seg('paper',['Système','Clair','Sombre'],themeChoice)+'<h3 class="sep">Ambiance du ciel</h3>'+btn('scene:0','Automatique · Soleil à Paris',scene?'outline':'solid','',press(!scene))+'<div class="seg skyTimes" role="group" aria-label="Ambiance du ciel">'+times.map((q,i)=>btn('scene:'+(i+1),q,'','',press(scene===i+1))).join('')+'</div>'+(until?btn('sim','Arrêter l’aperçu','outline','','id="sim"'):btn('sim','24 h en 24 secondes','outline','','id="sim"')+btn('cycle','Cycle lunaire en 18 secondes','outline'))+'<p class="muted sep">Heure de Paris · Les autres dates sont consultées à midi. Thème tropical · Données sur cet appareil.</p>'+btn('backup','Sauvegarder mes données','outline')+btn('restore','Restaurer une sauvegarde','outline')+btn('resetAll','Effacer mes données','outline'))
+ popup('Paramètres',btn('profile',profile?'Modifier ma naissance':'Saisir ma naissance','outline')+'<h3 class="gap">Thème</h3>'+seg('paper',['Système','Clair','Sombre'],themeChoice)+'<h3 class="sep">Ambiance du ciel</h3>'+btn('scene:0','Automatique · Soleil à Paris',scene?'outline':'solid','',press(!scene))+'<div class="seg skyTimes" role="group" aria-label="Ambiance du ciel">'+times.map((q,i)=>btn('scene:'+(i+1),q,'','',press(scene===i+1))).join('')+'</div>'+(until?btn('sim','Arrêter l’aperçu','outline','','id="sim"'):btn('sim','24 h en 24 secondes','outline','','id="sim"')+btn('cycle','Cycle lunaire en 18 secondes','outline'))+'<p class="muted sep">Heure de Paris · Les autres dates sont consultées à midi. Thème tropical · Données sur cet appareil.</p>'+btn('backup','Sauvegarder mes données','outline')+btn('restore','Restaurer une sauvegarde','outline')+btn('resetAll','Effacer mes données','outline')+'<div id="engineOption"></div>')
+ showEngineOption({E,dialog:dlg,seg,dates:()=>[new Date(),new Date(chart.birth)],refresh(){
+  chart=E.natalChart(profile||EXAMPLE);cache.clear();draw(false,true)
+ }})
 }
 function nuance(n){
  shadeMood=n
@@ -841,6 +846,7 @@ document.addEventListener('click',e=>{
   if(confirm('Supprimer définitivement le profil, les journaux et les réglages de cet appareil ?')){
    clearTimeout(pendingWrite);pendingWrite=null
    try{clearAll()}catch{status('Suppression impossible');return}
+   forgetEngine()
    settled().then(()=>location.reload(),()=>{})
   }
   return
@@ -1085,14 +1091,17 @@ window.ASTRA_HANDLE_BACK=()=>{
 }
 
 // The vault answers asynchronously; localStorage does not. The shell starts only once one of them owns the state.
+let vaultOpen=false
 async function startFromVault(E){
- try{
+ // A second call only follows a failed test engine: the vault stays open.
+ if(!vaultOpen)try{
   if(!window.ASTRA_NATIVE_STORAGE)throw Error('Native storage unavailable')
   if(window.ASTRA_STORAGE_READY!==true)await new Promise((resolve,reject)=>{
    const timer=setTimeout(()=>reject(Error('Native storage unavailable')),15000)
    window.addEventListener('astra-storage-ready',()=>{clearTimeout(timer);resolve()},{once:true})
   })
   await openVault(showStorageFailure)
+  vaultOpen=true
  }catch(error){
   console.warn(error.message)
   if(error.code==='migration-pending')showMigrationPending()

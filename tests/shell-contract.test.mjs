@@ -52,7 +52,8 @@ test('the page loads only the compiled style, engine and shell', () => {
 })
 
 test('retired shell assets cannot return to the package folder', () => {
-  const allowed = [...read('app/runtime-assets.txt').trim().split(/\r?\n/), 'manifest.webmanifest'].sort()
+  const allowed = [...read('app/runtime-assets.txt').trim().split(/\r?\n/),
+    ...read('app/preview-runtime-assets.txt').trim().split(/\r?\n/), 'manifest.webmanifest'].sort()
   for (const name of readdirSync(new URL('../app/src/main/assets/', import.meta.url)))
     assert.ok(allowed.includes(name), 'Unexpected asset: ' + name)
 })
@@ -65,6 +66,17 @@ test('glyphs, signs and bodies keep one canonical order', () => {
     {Sun:'☉', Moon:'☽', Mercury:'☿', Venus:'♀', Mars:'♂', Jupiter:'♃', Saturn:'♄', Uranus:'♅', Neptune:'♆', Pluto:'♇'})
   assert.deepEqual(Object.keys(BODY_FR).filter(body => BODIES.includes(body)), BODIES)
   assert.match(main, /planets=E\.BODIES, titles=E\.BODY_FR/)
+})
+
+// For apps targeting API 33+, WebView derives prefers-color-scheme from the
+// activity theme (isLightTheme), not from the device setting.
+test('Android gives the WebView a light and a night activity theme', () => {
+  const theme = read('app/src/main/AndroidManifest.xml').match(/android:theme="@style\/([^"]+)"/)?.[1]
+  assert.ok(theme, 'The activity theme must be an app style with a night variant')
+  const parent = folder => read(`app/src/main/res/${folder}/themes.xml`)
+    .match(new RegExp(`<style name="${theme}" parent="([^"]+)"`))?.[1]
+  assert.equal(parent('values'), 'android:Theme.Material.Light.NoActionBar')
+  assert.equal(parent('values-night'), 'android:Theme.Material.NoActionBar')
 })
 
 test('Android publishes insets and theme only when they change', () => {

@@ -13,7 +13,7 @@ This file is intentionally self-contained and provider-neutral. Any coding agent
 ## Non-negotiable behavior
 
 - ASTRA is a working product, not a landing page. Preserve workflows and data.
-- The active application engine is JavaScript; Rust core is currently an unconnected, experimentally parity-tested implementation.
+- The default application engine is JavaScript. The Rust core is an opt-in test engine in preview builds only; never package or select it in a release without the project owner's approval.
 - Do not invent natal angles or houses when the birth time is unknown.
 - Preserve precise planetary positions, historical timezone behavior, polar fallback labels, `astra-public-v1` storage, JSON exports and user journals.
 - Preserve responsive and accessible behavior, including 320 px, keyboard, touch and reduced motion.
