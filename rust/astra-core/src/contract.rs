@@ -161,6 +161,22 @@ pub enum Body {
     Pluto,
 }
 
+impl Body {
+    /// Application order, shared with `BODY_IDS` in `astro/core.mjs`.
+    pub const ALL: [Self; 10] = [
+        Self::Sun,
+        Self::Moon,
+        Self::Mercury,
+        Self::Venus,
+        Self::Mars,
+        Self::Jupiter,
+        Self::Saturn,
+        Self::Uranus,
+        Self::Neptune,
+        Self::Pluto,
+    ];
+}
+
 impl TryFrom<&str> for Body {
     type Error = CoreError;
 

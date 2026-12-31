@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { mod, signed, angularDistance, lahiriApprox, zodiacLongitude } from '../astro/core.mjs';
+import { SiderealTime } from 'astronomy-engine';
+import { BODY_IDS, mod, signed, angularDistance, lahiriApprox, zodiacLongitude } from '../astro/core.mjs';
+import { longitude, moonPhase } from '../astro/runtime.mjs';
 
 import { natalAspects, selectHouseSystem, houseOf, tropicalHouses } from '../astro/natal.mjs';
 
@@ -174,4 +176,40 @@ test('Placidus, ASC and MC agree with the existing JS engine across dates and la
   }
   assert.ok(placidus > 0 && fallbacks > 0);
   console.log(`ASTRA Rust/JS house geometry: ${checked} comparisons (${placidus} Placidus, ${fallbacks} polar fallback cases)`);
+});
+
+
+test('All ten bodies, moon phase and sidereal time match the active JS engine', () => {
+  assert.equal(wasm.astra_ephemeris_version(), 1);
+  // UTC domain with the application's search margins (docs/rust-astronomical-envelope.md).
+  const min = Date.UTC(1900, 0, 1) - 731 * 86400000 - 3600000;
+  const max = Date.UTC(2101, 0, 1) - 1 + 731 * 86400000 + 3600000;
+  const tolerance = 1e-7;
+  const count = 4096;
+  const worst = {};
+  const compare = (name, date, actual, expected, period = 360) => {
+    assert.ok(Number.isFinite(actual) && actual >= 0 && actual < period, `${name} ${date.toISOString()}: ${actual}`);
+    const delta = Math.abs(mod(actual - expected + period / 2, period) - period / 2);
+    assert.ok(delta <= tolerance, `${name} ${date.toISOString()}: ${actual} != ${expected}`);
+    worst[name] = Math.max(worst[name] ?? 0, delta);
+  };
+  for (let index = 0; index <= count; index++) {
+    const date = new Date(Math.round(min + (max - min) * index / count));
+    const ms = date.getTime();
+    for (const [code, body] of BODY_IDS.entries()) {
+      compare(body, date, wasm.astra_body_longitude(code, ms, 0), longitude(body, date));
+      compare(`${body} sidereal`, date, wasm.astra_body_longitude(code, ms, 1), longitude(body, date, 'sidereal'));
+    }
+    compare('moon phase', date, wasm.astra_moon_phase(ms), moonPhase(date));
+    compare('sidereal time', date, wasm.astra_sidereal_time(ms), SiderealTime(date), 24);
+  }
+  for (const invalid of [min - 1, max + 1, 0.5, NaN, Infinity]) {
+    assert.ok(Number.isNaN(wasm.astra_body_longitude(0, invalid, 0)));
+    assert.ok(Number.isNaN(wasm.astra_moon_phase(invalid)));
+    assert.ok(Number.isNaN(wasm.astra_sidereal_time(invalid)));
+  }
+  assert.ok(Number.isNaN(wasm.astra_body_longitude(10, 0, 0)));
+  assert.ok(Number.isNaN(wasm.astra_body_longitude(0, 0, 2)));
+  console.log(`ASTRA ephemeris comparisons: ${(count + 1) * 22}; worst difference in degrees (hours for sidereal time): ` +
+    JSON.stringify(worst));
 });

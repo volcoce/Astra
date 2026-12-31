@@ -7,6 +7,8 @@
 #[path = "../tests/support/mod.rs"]
 mod test_support;
 
+pub mod analytical_ephemeris;
+mod analytical_tables;
 pub mod aspects;
 pub mod contract;
 pub mod ephemeris_probe;
