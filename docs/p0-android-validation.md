@@ -2,7 +2,7 @@
 
 Prévisualisation signée de test uniquement, pas une version de production. Installer l'APK issu du dernier commit intégré et noter le commit, la version Android, celle de WebView et le taux de rafraîchissement. Conserver un rapport PASS / FAIL / non testé. Ne pas remplacer un test physique par une simulation Chromium.
 
-1. Tester démarrage hors ligne, passage arrière-plan/reprise, rotation, thème clair/sombre et navigation système (gestes et trois boutons), clavier et police agrandie.
+1. Tester démarrage hors ligne, passage arrière-plan/reprise, rotation, thème clair/sombre, choix « Système » suivi après un changement de mode du téléphone et navigation système (gestes et trois boutons), clavier et police agrandie.
 2. Contrôler toutes les pages, les éléments/modalités, la roue natale et ses libellés, les marges et couleurs, les tableaux défilants, la navigation et la restauration de position.
 3. Effectuer au moins 20 changements d'onglet, de jour et de mois, déployer et refermer le ciel plusieurs fois, et noter les saccades visibles. L'application n'a plus d'écran de diagnostic : utiliser la mesure ADB ci-dessous.
 4. Si ADB est disponible, mesurer le rendu réel de l'activité avec `adb shell dumpsys gfxinfo org.astra.publicapp.preview reset` avant les gestes puis `adb shell dumpsys gfxinfo org.astra.publicapp.preview framestats`. Conserver le rapport et noter les éventuelles frames lentes. Le rendu du WebView peut nécessiter un profil Perfetto pour vérifier le compositeur. Aucun seuil FPS n'est déclaré atteint avant observation sur l'appareil.
