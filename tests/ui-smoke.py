@@ -457,7 +457,8 @@ def engine_drawings(page):
         settle(page)
         html = page.locator('main').evaluate('e=>e.outerHTML')
         html = re.sub(r'\bwater\d+', 'water', html)  # gradient ids count redraws
-        drawn[screen] = re.sub(r'\d+\.\d{7,}', lambda number: f'{float(number[0]):.6f}', html)
+        # Only the edge of the lit Moon differs, by about 1e-12 pixel. Everything else must be identical.
+        drawn[screen] = re.sub(r'(?<=A)\d+\.\d+(?= (\d+) 0 0 [01] 0 -\1Z)', lambda edge: f'{float(edge[0]):.6f}', html)
     reset(page)
     return drawn
 
