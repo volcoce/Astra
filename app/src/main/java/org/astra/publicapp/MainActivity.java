@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
     private void applySystemBarTheme(boolean dark) {
         if (appliedDarkMode != null && appliedDarkMode == dark) return;
         appliedDarkMode = dark;
-        int background = dark ? Color.rgb(16, 31, 42) : Color.rgb(248, 239, 213);
+        int background = dark ? Color.rgb(46, 35, 63) : Color.rgb(255, 250, 240);
         if (root != null) root.setBackgroundColor(background);
         if (webView != null) webView.setBackgroundColor(background);
         if (Build.VERSION.SDK_INT >= 30) {

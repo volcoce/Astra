@@ -19,3 +19,4 @@ ci/*.p12
 .venv/
 
 tests/artifacts/
+__pycache__/
