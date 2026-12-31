@@ -9,6 +9,7 @@ Do not disclose exploitable vulnerabilities, personal data or secrets in a publi
 ## Current security boundaries
 
 - User profile, journal and export data are sensitive; do not upload them to test fixtures or CI artifacts.
+- Android backups go through the system file picker: the app holds no storage permission and accepts only its two export names from its own main frame. The exported JSON is **not encrypted**.
 - The Android preview uses a **test-only signature**. Never treat it as a production signing key or publicly trusted release.
 - Avoid introducing remote code, analytics, new permissions or network dependencies without necessity and review.
 - Keep dependency versions pinned; review upstream advisories and the license of every addition.

@@ -1041,7 +1041,11 @@ document.addEventListener('visibilitychange',()=>{
 })
 function exportJournal(all=false){
  const data=all?{...readState(),format:'astra-public-v1',journal:entries,journalVersion:2}:entries
- let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download=all?'astra.json':'astra-journal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ const name=all?'astra.json':'astra-journal.json',text=JSON.stringify(data)
+ // Android WebView ignores blob downloads: the shell opens the system picker and reports the result.
+ if(window.ASTRA_NATIVE_FILES)return window.ASTRA_NATIVE_FILES.postMessage(name+'\n'+text)
+ if(document.documentElement.classList.contains('astra-native-webview'))return popup('Sauvegarde impossible','<p class="gap">Mets à jour « Android System WebView » dans le Play Store, puis recommence.</p>')
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 function importJournal(all=false){
  let f=document.createElement('input');f.type='file';f.accept='.json,application/json'
