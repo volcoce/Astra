@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- WebView reports prefers-color-scheme from this theme's isLightTheme.
+         Keep the night variant in values-night, or "Système" stays light. -->
+    <style name="Theme.Astra" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
