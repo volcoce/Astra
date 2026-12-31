@@ -6,8 +6,10 @@ import re
 from zipfile import ZipFile
 
 
-def verify(apk, manifest, source_dir):
+def verify(apk, manifest, source_dir, preview_manifest=None):
     names = manifest.read_text(encoding='utf-8').splitlines()
+    if preview_manifest:
+        names += preview_manifest.read_text(encoding='utf-8').splitlines()
     if not names or len(names) != len(set(names)) or any(
         not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', name) for name in names
     ):
@@ -35,8 +37,10 @@ def main():
     parser.add_argument('apk', type=Path)
     parser.add_argument('manifest', type=Path)
     parser.add_argument('source_dir', type=Path)
+    parser.add_argument('preview_manifest', type=Path, nargs='?',
+                        help='additional assets expected in a debug build only')
     args = parser.parse_args()
-    count, size, compressed = verify(args.apk, args.manifest, args.source_dir)
+    count, size, compressed = verify(args.apk, args.manifest, args.source_dir, args.preview_manifest)
     print(f'PASS: {count} runtime assets, {size} bytes, {compressed} compressed bytes; '
           f'APK: {args.apk.stat().st_size} bytes')
 

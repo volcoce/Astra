@@ -2,7 +2,8 @@ import * as Astronomy from 'astronomy-engine';
 import {describeEvent, DISCLAIMER} from './interpretations.mjs';
 import {describeAspectPair,PLANET_ROLES} from './aspect-readings.mjs';
 import {searchCities, normalizePlace} from './places.mjs';
-import {tropicalHouses,selectHouseSystem,HOUSE_SYSTEMS,houseOf,natalAspects} from './natal.mjs';
+import {activeProvider,compareEngines,engineId,loadRustEngine,selectEngine} from './ephemeris-provider.mjs';
+import {selectHouseSystem,HOUSE_SYSTEMS,houseOf,natalAspects} from './natal.mjs';
 import {layoutPlanetLabels,MIN_LABEL_SPACING_DEGREES,groupWheelPlanets} from './chart-layout.mjs';
 import {formatSignExact,formatOrbExact,filterNatalAspects,natalDistribution,natalDignities,describeNatalPillar,describeNatalPlanet,describeNatalHouse,describeNatalAspect,NATAL_ASPECT_FILTERS} from './natal-learning.mjs';
 import {ASPECTS,BODY_IDS,TARGETS,mod,signed,angularDistance,zodiacLongitude,lahiriApprox,formatSign,signNames,localToUtc,isoDay,validateProfile} from './core.mjs';
@@ -20,11 +21,7 @@ export function automaticTransitOrb(body,aspectAngle){
   return Math.round(base*factor*100)/100;
 }
 const DAY=86400000;
-export function tropicalLongitude(body,date) {
-  if(body==='Moon') return Astronomy.EclipticGeoMoon(date).lon;
-  // IMPORTANT: EclipticLongitude() is heliocentric! We need GeoVector -> Ecliptic().
-  return Astronomy.Ecliptic(Astronomy.GeoVector(body,date,true)).elon;
-}
+export function tropicalLongitude(body,date) {return activeProvider().tropicalLongitude(body,date);}
 export function longitude(body,date,mode='tropical') {return zodiacLongitude(tropicalLongitude(body,date),date,mode);}
 export function natalChart(profile,mode='tropical',houseSystem='placidus') {
   if(!['tropical','sidereal'].includes(mode))throw Error('Zodiaque inconnu');
@@ -37,7 +34,7 @@ export function natalChart(profile,mode='tropical',houseSystem='placidus') {
     signed(tropicalLongitude(body,new Date(birth.getTime()+3600000))-
       tropicalLongitude(body,new Date(birth.getTime()-3600000)))<0]));
   const timeKnown=profile.timeKnown!==false;
-  const tropical=timeKnown?tropicalHouses(birth,profile.latitude,profile.longitude,Astronomy.SiderealTime(birth)):null;
+  const tropical=timeKnown?activeProvider().houses(birth,profile.latitude,profile.longitude):null;
   // Sidereal cusps use the same local horizon and Placidus geometry, with longitudes
   // shifted by the approximate Lahiri ayanamsa. No saved profile or lookup tables.
   const shift=mode==='sidereal'?lahiriApprox(birth):0;
@@ -53,7 +50,7 @@ export function natalChart(profile,mode='tropical',houseSystem='placidus') {
   const preciseBodies=timeKnown?positions:Object.fromEntries(Object.entries(positions).filter(([body])=>body!=='Moon'));
   return {birth:birth.toISOString(),positions,retrogrades,houses,aspects:natalAspects(preciseBodies),
     timeKnown,approximateNoon:!timeKnown,uncertainBodies:timeKnown?[]:['Moon'],
-    zodiac:mode,houseSystem,engine:'astronomy-engine@2.1.19'};
+    zodiac:mode,houseSystem,engine:engineId()};
 }
 
 /** A single physically timed transit snapshot (not a predicted event). */
@@ -85,7 +82,7 @@ export function transitSnapshot(profile,instant,mode='tropical',houseSystem='pla
     approximateNatal:!chart.timeKnown};
 }
 
-export function moonPhase(date) {return Astronomy.MoonPhase(date);}
+export function moonPhase(date) {return activeProvider().moonPhase(date);}
 
 /** Daily, glanceable sky at noon in the device's selected civil timezone.
  * Natal location and hour do not change today's physical sky.
@@ -349,10 +346,10 @@ export function calculateMonth(profile,year,month,mode='tropical',orb='auto',opt
 }
 if(typeof window!=='undefined')window.ASTRA_ENGINE={Astronomy:{
   Illumination:Astronomy.Illumination,
-  MoonPhase:Astronomy.MoonPhase,
+  MoonPhase:moonPhase,
   NextMoonQuarter:Astronomy.NextMoonQuarter,
   Observer:Astronomy.Observer,
   SearchHourAngle:Astronomy.SearchHourAngle,
   SearchMoonQuarter:Astronomy.SearchMoonQuarter,
   SearchRiseSet:Astronomy.SearchRiseSet
-},angularDistance,mod,longitude,signNames,isoDay,BODIES,BODY_FR,describeAspectPair,PLANET_ROLES,natalChart,calculateMonth,moonPhase,dailySky,sunSignIngress,moonSignChanges,upcomingMoonPhases,transitContactWindow,secondaryProgressions,compositeMidpoints,formatSign,validateProfile,localToUtc,describeEvent,DISCLAIMER,searchCities,normalizePlace,houseOf,layoutPlanetLabels,MIN_LABEL_SPACING_DEGREES,groupWheelPlanets,formatSignExact,formatOrbExact,filterNatalAspects,natalDistribution,natalDignities,describeNatalPillar,describeNatalPlanet,describeNatalHouse,describeNatalAspect,NATAL_ASPECT_FILTERS,transitSnapshot,HOUSE_SYSTEMS};
+},engineId,loadRustEngine,selectEngine,compareEngines,angularDistance,mod,longitude,signNames,isoDay,BODIES,BODY_FR,describeAspectPair,PLANET_ROLES,natalChart,calculateMonth,moonPhase,dailySky,sunSignIngress,moonSignChanges,upcomingMoonPhases,transitContactWindow,secondaryProgressions,compositeMidpoints,formatSign,validateProfile,localToUtc,describeEvent,DISCLAIMER,searchCities,normalizePlace,houseOf,layoutPlanetLabels,MIN_LABEL_SPACING_DEGREES,groupWheelPlanets,formatSignExact,formatOrbExact,filterNatalAspects,natalDistribution,natalDignities,describeNatalPillar,describeNatalPlanet,describeNatalHouse,describeNatalAspect,NATAL_ASPECT_FILTERS,transitSnapshot,HOUSE_SYSTEMS};

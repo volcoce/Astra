@@ -17,7 +17,8 @@ test('preview consumers restore the same build before testing or packaging', () 
   assert.equal(workflow.match(/bash scripts\/validate\.sh assets\b/g)?.length, 1);
   assert.ok(producer.includes('bash scripts/validate.sh assets'));
   assert.match(validation, /assets\)\s+npm run bundle/);
-  assert.ok(producer.includes('sha256sum runtime.bundle.js astra.bundle.css'));
+  assert.ok(producer.includes('sha256sum runtime.bundle.js astra.bundle.css astra_core.wasm'));
+  assert.ok(producer.includes('bash scripts/validate.sh preview-engine'));
   assert.ok(producer.includes('steps.publish.outputs.artifact-id'));
   for (const [name, command] of [
     ['web-functional', 'bash scripts/validate.sh engine'],
@@ -33,7 +34,7 @@ test('preview consumers restore the same build before testing or packaging', () 
   }
   assert.ok(restore.includes('inputs.artifact-id'));
   const check = restore.indexOf('sha256sum --check --strict SHA256SUMS');
-  assert.ok(check >= 0 && check < restore.indexOf('cp runtime.bundle.js astra.bundle.css'));
+  assert.ok(check >= 0 && check < restore.indexOf('cp runtime.bundle.js astra.bundle.css astra_core.wasm'));
 });
 
 test('debug requires all preview jobs to succeed even if a prerequisite failed', () => {

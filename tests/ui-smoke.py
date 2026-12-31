@@ -4,6 +4,7 @@
 Runs the shipped bundles with the real engine and a fixed clock. Every scenario
 opens its own context with synthetic data. Pass scenario names to run a subset.
 """
+import functools
 import json
 import os
 import re
@@ -444,6 +445,65 @@ def settings_apply_themes_scenes_and_restore_focus(app):
     assert page.evaluate('document.activeElement.id') == 'gear'
     page.reload()
     assert page.locator('#app.night').count() and stored(page)['appearance'] == 'system'
+
+
+def natal_text(page):
+    """Every text and coordinate drawn from the engine on Mon ciel."""
+    tab(page, 'theme')
+    drawn = page.locator('main article.theme').evaluate('e=>e.outerHTML')
+    tab(page, 'jour')
+    return re.sub(r'\bwater\d+', 'water', drawn)  # gradient ids count redraws
+
+
+@scenario
+def rust_test_engine_is_opt_in_reversible_and_survives_a_restart(app):
+    page = app()
+    engine = lambda: page.evaluate('window.ASTRA_ENGINE.engineId()')
+    usual, before, data = engine(), natal_text(page), stored(page)
+    assert usual.startswith('astronomy-engine')
+    page.locator('#gear').click()
+    option = page.locator('#engineOption')
+    assert option.locator('[data-do="engine:0"]').get_attribute('aria-pressed') == 'true'
+    option.locator('[data-do="engine:1"]').click()
+    assert page.evaluate('document.activeElement.dataset.do') == 'engine:1'
+    assert 'moins d’un millionième' in option.locator('[role=status]').inner_text()
+    option.scroll_into_view_if_needed()
+    page.screenshot(path=str(SHOTS / 'settings-rust-engine-393.png'))
+    page.keyboard.press('Escape')
+    assert engine() != usual and natal_text(page) == before
+    page.reload()
+    page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
+    assert engine() != usual and natal_text(page) == before and stored(page) == data
+    page.locator('#gear').click()
+    option.locator('[data-do="engine:0"]').click()
+    page.reload()
+    page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
+    assert engine() == usual
+
+
+@scenario
+def broken_or_absent_rust_engine_leaves_the_usual_one_running(app):
+    for answer in ({'status': 404}, {'body': 'broken'}):
+        page = app()
+        page.route('**/astra_core.wasm', functools.partial(lambda reply, route: route.fulfill(**reply), answer))
+        page.evaluate("localStorage.setItem('astra-engine-test','rust')")
+        page.reload()
+        page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
+        assert page.evaluate('window.ASTRA_ENGINE.engineId()').startswith('astronomy-engine')
+        assert page.evaluate("localStorage.getItem('astra-engine-test')") is None
+        page.locator('#gear').click()
+        page.locator('#engineOption [role=status]').wait_for()
+        assert not page.locator('[data-do="engine:1"]').count()
+        page.unroute('**/astra_core.wasm')
+
+
+@scenario
+def rust_option_is_hidden_when_the_module_is_not_packaged(app):
+    page = app()
+    page.route('**/astra_core.wasm', lambda route: route.fulfill(status=403))
+    page.locator('#gear').click()
+    page.wait_for_load_state('networkidle')
+    assert page.locator('#engineOption').inner_html() == ''
 
 
 @scenario

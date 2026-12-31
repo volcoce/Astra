@@ -1,5 +1,5 @@
 name: Restore preview web assets
-description: Verify the two bundles built for this workflow run before using them.
+description: Verify the bundles and test engine built for this workflow run before using them.
 inputs:
   artifact-id:
     description: Artifact ID emitted by the assets job
@@ -21,4 +21,5 @@ runs:
         sha256sum --check --strict SHA256SUMS
         test -s runtime.bundle.js
         test -s astra.bundle.css
-        cp runtime.bundle.js astra.bundle.css "$GITHUB_WORKSPACE/app/src/main/assets/"
+        test -s astra_core.wasm
+        cp runtime.bundle.js astra.bundle.css astra_core.wasm "$GITHUB_WORKSPACE/app/src/main/assets/"

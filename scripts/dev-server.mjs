@@ -26,6 +26,7 @@ const TYPES = {
   '.png': 'image/png',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.wasm': 'application/wasm',
 };
 
 export function createPreviewServer(assets = DEFAULT_ASSET_DIR) {
