@@ -17,7 +17,7 @@ def check(path, isolated):
         expected = set(MARKERS) if isolated else set()
         if present != expected:
             raise ValueError(f"Unexpected storage probe markers in {path}: {present!r}")
-        if b"__astraStorageProbe" in apk.read("assets/local-state.js"):
+        if b"__astraStorageProbe" in apk.read("assets/runtime.bundle.js"):
             raise ValueError("Packaged JS must remain uninstrumented")
     print(f"PASS: storage probe packaging ({'isolated' if isolated else 'ordinary'})")
 

@@ -60,7 +60,7 @@ def labeled(elements, label, package):
 def startup_state(elements):
     if labeled(elements,"Ouvrir les paramètres Android",TARGET) is not None:
         return "pending"
-    if any(n.get("package")==TARGET and match(n,"Bienvenue dans ASTRA") for n in elements):
+    if any(n.get("package")==TARGET and match(n,"Calendrier") for n in elements):
         return "ready"
     return None
 

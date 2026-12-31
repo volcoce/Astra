@@ -242,3 +242,15 @@ This is a candidate protocol for logical migration durability, not guaranteed fo
 The candidate pending dialog now explicitly explains that swiping/closing an Activity need not terminate the Android process. An opt-in-only, origin/main-frame constrained action opens this app's own Android application-details Settings screen only after an authenticated pending open; no clear-data, uninstall, automatic kill or caller-controlled URL is exposed. The user selects Force stop, confirms, and launches the isolated app again. The CI path drives the actual visible action and Settings confirmation, requires the PID to disappear, launches through the launcher intent, checks the visible application startup and requires READY in a subsequent instrumentation process before opening the Activity. This is separate from the nine storage groups. Recovery can remain pending and require another restart.
 
 The packaged backup rules are decoded for release, Preview and isolated APKs, covering the nine documented domains for legacy, cloud and D2D. A CI-only local transport experiment requires a positive-control synthetic sentinel to round trip before crediting target absence, then checks the target without a vault, marker, legacy state, key or synthetic sentinel after reinstall and restore attempt. An unavailable local transport/positive control is NOT TESTED; no cloud or OEM transfer is inferred. The artifact includes the classifications. See [physical test kit](android-physical-test-kit.md) for the signed isolated Galaxy handoff. No connected Galaxy A15 or dedicated destination was available; physical, actual cloud and actual OEM transfer remain NOT TESTED. No ordinary Preview activation, personal data or merge.
+
+## Port to the five-tab interface (2026-12-31)
+
+#112 removed `local-state.js` and the four-tab shell that earlier sections describe. The vault, its native record and the isolated package are unchanged. The page side moved to `ui/hybrid/storage.mjs`, `native-storage.mjs` and `storage-recovery.mjs`:
+
+- The first launch moves the exact `astra-public-v1` bytes, then blocks until another process confirms that the old copy is gone. The journal format upgrade and the merge of the preview journal run after that, inside the vault. The preview copy is removed only once the vault has confirmed the merged state.
+- Restore, reset and the Android back button wait for confirmed writes. The first failed write stops all others and opens the recovery screen, which can export the unconfirmed state as a backup that ASTRA can restore.
+- Unknown fields pass through unchanged. The page no longer normalizes a legacy state before migrating it; it refuses only text that is not a JSON object.
+- The WebView boundary probes stop the page at the real `localStorage` call through a document-start script, because the packaged bundle is minified. No packaged file is modified.
+- Device fixtures use the current journal format, so a confirmed start still has to leave the ciphertext unchanged. Node tests cover the four-tab format.
+
+Evidence recorded before this date belongs to the previous interface and does not carry over.

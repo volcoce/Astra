@@ -91,6 +91,12 @@ case "$stage" in
     python -m playwright install "${browser_flags[@]}" chromium
     ;;
   smoke)
+    python -m http.server 4173 --bind 127.0.0.1 --directory app/src/main/assets &
+    server=$!
+    trap 'kill "$server" 2>/dev/null || true' EXIT
+    python tests/ui-hybrid.py
+    kill "$server"
+    trap - EXIT
     ASTRA_SCREENSHOT_DIR="${ASTRA_SCREENSHOT_DIR:-tests/artifacts/screenshots}" python tests/ui-smoke.py
     ;;
   referential)

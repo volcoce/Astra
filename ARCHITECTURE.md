@@ -32,7 +32,7 @@ ASTRA currently distributes an Android WebView shell and a browser UI. The astro
 | `.github/workflows/` | Required automation, Android preview and Rust parity | Least privilege, traceability and controlled dependencies. |
 | `docs/` | Focused design records, validation protocols and historical evidence | Current normative rules live in the owning root document. |
 
-[local-state.js](app/src/main/assets/local-state.js) owns the `astra-public-v1` defaults, journal and event validation, local storage operations and JSON backup format. It runs before [app.js](app/src/main/assets/app.js), which supplies the local date, validators and label catalogs and resets transient UI state after import or deletion. The pre-CSS theme bootstrap still reads appearance preferences separately.
+[The single application shell](ui/hybrid/main.mjs) owns five routes and settings. [Birth editing](ui/hybrid/profile.mjs) uses the engine for city lookup and local time validation. [Storage](ui/hybrid/storage.mjs) migrates the preview journal into astra-public-v1 with journalVersion 2 and preserves original records, drafts and calendar data. See [migration details](ui/hybrid/README.md).
 
 Android runtime packaging is owned by [app/runtime-assets.txt](app/runtime-assets.txt) and the [Android build](app/build.gradle.kts). Source CSS and browser-only assets remain available to development, but only the runtime manifest is staged into the APK. The [development guide](docs/development.md#android-preview) describes the byte-for-byte package gate.
 
@@ -64,7 +64,8 @@ This is not a full program analysis: computed runtime imports, global-object cou
 
 Do not duplicate the same normative rule in multiple files. Use links to the owning document. Any architecture change must update this document alongside the implementation.
 
+### Android encrypted storage (isolated test package only)
 
-### Inactive Android encrypted persistence adapter
+`ui/hybrid/storage.mjs` is the only owner of the saved state. It writes to `localStorage`, or to the Android vault once `openVault` has migrated the exact v1 bytes. `ui/hybrid/native-storage.mjs` is the transport, `NativeStorageChannel` its Android side, and `AndroidEncryptedStorage` the AES-GCM file whose key stays in Android Keystore. `ui/hybrid/storage-recovery.mjs` owns the two blocking screens: restart required and storage unavailable.
 
-The security work under #49 adds a platform-only `AndroidEncryptedStorage` backed by the testable `EncryptedStateVault`. It stores opaque snapshots in a credential-protected no-backup directory using Android Keystore and AES-GCM. The shared v1 state and backup contract remains owned by `local-state.js`; no second active writer or schema has been introduced. The staged NativeStorageChannel and local-state client are disabled until sole-writer migration acceptance; see the [transport gate](docs/android-security-audit.md#asynchronous-storage-transport--activation-gate). See the [security audit](docs/android-security-audit.md#encrypted-storage-implementation--inactive-platform-adapter) for activation and migration gates. The ordinary Preview and release still use localStorage; startup migration and sole-writer error handling are enabled only in the isolated opt-in storage test package until physical recovery checks are accepted.
+The ordinary Preview and release keep `localStorage`. Only the `org.astra.publicapp.preview.storagetest` package enables the vault, until the [activation gate](docs/android-security-audit.md#asynchronous-storage-transport--activation-gate) is met on a physical device.

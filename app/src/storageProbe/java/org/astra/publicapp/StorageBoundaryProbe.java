@@ -1,15 +1,9 @@
 package org.astra.publicapp;
 
 import android.content.Context;
-import android.net.Uri;
-import android.webkit.WebResourceResponse;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -53,45 +47,27 @@ final class StorageBoundaryProbe {
         throw new IOException("host did not stop at native boundary");
     }
 
-    static WebResourceResponse intercept(Uri uri, WebResourceResponse response) {
+    /**
+     * Stop the migration at one real localStorage call, then let nothing else be written. The packaged
+     * script is untouched: this runs before it, in the armed process only.
+     */
+    static String pageScript() {
         String phase = armed;
-        if (response == null || phase == null || !"https".equals(uri.getScheme())
-                || !"appassets.androidplatform.net".equals(uri.getHost())
-                || !"/assets/local-state.js".equals(uri.getPath())) return response;
-        String anchor;
+        if (phase == null) return "";
+        String stop = "window.__astraStorageProbe='" + phase + "';throw Error('synthetic boundary');";
         switch (phase) {
-            case "boundary-readback":
-                anchor = "      const state=checkedSnapshot(stored.raw);";
-                break;
-            case "boundary-marker":
-                anchor = "      if(localStorage.getItem(migrationMarker)!=='1')throw Error('Ownership marker unavailable');";
-                break;
-            case "boundary-cleanup":
-                anchor = "      if(stored.status==='pending'){";
-                break;
-            default: return response;
+            case "boundary-readback": // Vault opened and authenticated; ownership marker not written yet.
+                return wrap("setItem", "astra-native-storage-v1", stop);
+            case "boundary-marker": // Marker written; legacy copy still present.
+                return wrap("setItem", "astra-native-storage-v1", "original.apply(this,args);" + stop);
+            case "boundary-cleanup": // Legacy copy removed; confirmation still pending.
+                return wrap("removeItem", "astra-public-v1", "original.apply(this,args);" + stop);
+            default: return "";
         }
-        // Pause inside the actual served migration function. Only this in-memory
-        // response is instrumented; checked-in and ordinary APK assets stay exact.
-        try (InputStream input = response.getData(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            String source = output.toString(StandardCharsets.UTF_8.name());
-            int at = source.indexOf(anchor);
-            if (at < 0 || source.indexOf(anchor, at + anchor.length()) >= 0)
-                throw new IOException("boundary anchor missing or ambiguous");
-            String pause = "      window.__astraStorageProbe='" + phase + "';await new Promise(()=>{});\n";
-            String injected = source.substring(0, at) + pause + source.substring(at);
-            // The marker test must stop AFTER setting AND reading back ownership.
-            if ("boundary-marker".equals(phase)) {
-                injected = source.substring(0, at + anchor.length()) + "\n" + pause
-                        + source.substring(at + anchor.length());
-            }
-            return new WebResourceResponse(response.getMimeType(), response.getEncoding(),
-                    new ByteArrayInputStream(injected.getBytes(StandardCharsets.UTF_8)));
-        } catch (IOException error) {
-            throw new IllegalStateException("isolated migration probe unavailable", error);
-        }
+    }
+
+    private static String wrap(String method, String key, String action) {
+        return "(()=>{const original=Storage.prototype." + method + ";Storage.prototype." + method
+                + "=function(...args){if(args[0]==='" + key + "'){" + action + "}return original.apply(this,args)}})();";
     }
 }

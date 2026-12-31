@@ -33,7 +33,7 @@ import java.util.Arrays;
 public final class StorageDeviceInstrumentation extends Instrumentation {
     private static final String TEST_PACKAGE = "org.astra.publicapp.preview.storagetest";
     private static final String ALIAS = "astra.local-state.v1";
-    private static final byte[] ORIGINAL = "{\"profile\":null,\"appearance\":\"dark\",\"journal\":{\"2000-01-02\":{\"mood\":3,\"energy\":4,\"tags\":[],\"note\":\"SYNTHETIC-DEVICE-FIXTURE\",\"updatedAt\":\"\"}},\"journalDrafts\":{\"2000-01-03\":{\"mood\":2,\"energy\":null,\"tags\":[],\"note\":\"Draft\",\"updatedAt\":\"\"}},\"calendarEvents\":[{\"id\":\"fixture\",\"title\":\"Event\",\"start\":\"2000-01-04\",\"end\":\"2000-01-04\",\"allDay\":true,\"startTime\":\"\",\"endTime\":\"\",\"color\":\"blue\",\"note\":\"\"}]}".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] ORIGINAL = "{\"profile\":null,\"appearance\":\"dark\",\"journal\":{\"2000-01-02\":{\"mood\":3,\"note\":\"SYNTHETIC-DEVICE-FIXTURE\",\"energy\":1}},\"journalVersion\":2,\"journalArchive\":{\"2000-01-02\":{\"energy\":4}},\"journalDrafts\":{\"2000-01-03\":{\"mood\":2,\"energy\":null,\"tags\":[],\"note\":\"Draft\",\"updatedAt\":\"\"}},\"calendarEvents\":[{\"id\":\"fixture\",\"title\":\"Event\",\"start\":\"2000-01-04\",\"end\":\"2000-01-04\",\"allDay\":true,\"startTime\":\"\",\"endTime\":\"\",\"color\":\"blue\",\"note\":\"\"}]}".getBytes(StandardCharsets.UTF_8);
     private static final byte[] NEXT = "{\"profile\":null,\"journal\":{},\"journalDrafts\":{},\"calendarEvents\":[]}".getBytes(StandardCharsets.UTF_8);
 
     private String phase;
@@ -70,23 +70,20 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
             check(JSONObject.NULL.equals(legacyValue(context,false)), "confirmed legacy absence");
             Activity first = launch(context);
             WebView web = findWebView(first);
-            awaitTrue(web, "window.ASTRA_ENCRYPTED_REQUIRED===true && localStorage.getItem('astra-native-storage-v1')==='1' && localStorage.getItem('astra-public-v1')===null && document.querySelector('#app').childElementCount>0");
+            awaitTrue(web, "window.ASTRA_ENCRYPTED_REQUIRED===true && localStorage.getItem('astra-native-storage-v1')==='1' && localStorage.getItem('astra-public-v1')===null && document.querySelector('#app')?.childElementCount>0");
             check(Arrays.equals(ORIGINAL,storage.load()), "actual WebView migration exact bytes");
-            check("\"dark\"".equals(evaluate(web,"document.documentElement.dataset.astraTheme")), "appearance restored");
-            // Mutate via the actual UI, not a second bridge client.
-            check("true".equals(evaluate(web,"(()=>{const b=document.getElementById('settingsButton');if(!b)return false;b.click();return true})()")), "open settings");
-            check("true".equals(evaluate(web,"(()=>{const b=document.querySelector('[data-settings-section=appearance]');if(!b)return false;b.click();return true})()")), "appearance settings");
-            check("true".equals(evaluate(web,"(()=>{const b=document.querySelector('[data-appearance=light]');if(!b)return false;b.click();return true})()")), "save appearance");
+            check("true".equals(evaluate(web,"!!document.querySelector('#app.night')")), "appearance restored");
+            chooseLightTheme(web);
             byte[] updated = awaitAppearance(storage,"light");
             JSONObject before = new JSONObject(new String(ORIGINAL,StandardCharsets.UTF_8));
             JSONObject after = new JSONObject(new String(updated,StandardCharsets.UTF_8));
-            for(String field:new String[]{"journal","journalDrafts","calendarEvents"}) {
+            for(String field:new String[]{"journal","journalArchive","journalDrafts","calendarEvents"}) {
                 check(before.get(field).toString().equals(after.get(field).toString()), "record preservation: "+field);
             }
             finishActivity(first);
             Activity restarted = launch(context);
             WebView reopenedView = findWebView(restarted);
-            awaitTrue(reopenedView,"localStorage.getItem('astra-public-v1')===null && document.querySelector('#app').childElementCount>0 && document.documentElement.dataset.astraTheme==='light'");
+            awaitTrue(reopenedView,"localStorage.getItem('astra-public-v1')===null && document.querySelector('#app')?.childElementCount>0 && !document.querySelector('#app.night')");
             check(Arrays.equals(updated,storage.load()),"restart read-back");
             finishActivity(restarted);
             AndroidEncryptedStorage reopened = new AndroidEncryptedStorage(context);
@@ -112,7 +109,7 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
             check(Arrays.equals(damaged,java.nio.file.Files.readAllBytes(vaultFile.toPath())), "tamper preserved");
             Activity damagedStartup = launch(context);
             WebView damagedView = findWebView(damagedStartup);
-            awaitTrue(damagedView,"!!document.querySelector('dialog[aria-label=\"Récupération du stockage\"][open]') && localStorage.getItem('astra-public-v1')===null");
+            awaitTrue(damagedView,"!!document.querySelector('#storageFailure[open]') && localStorage.getItem('astra-public-v1')===null");
             finishActivity(damagedStartup);
             keys.deleteEntry(ALIAS); // Destructive only in the explicitly isolated fresh package.
             try { reopened.replace(null,NEXT); throw new AssertionError("missing key reset"); }
@@ -200,7 +197,7 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
                 Activity activity=launch(context);
                 WebView web=findWebView(activity);
                 check(!awaitMigrationState(web,storage,ORIGINAL),"UX starts pending");
-                check("true".equals(evaluate(web,"!!document.getElementById('astraMigrationRestartSettings')")),"system settings action visible");
+                check("true".equals(evaluate(web,"!!document.querySelector('#migrationPending button')")),"system settings action visible");
                 checkpoint(context,step);
                 break;
             }
@@ -270,12 +267,10 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
                 Activity activity=launch(context);
                 WebView web=findWebView(activity);
                 awaitMigrated(web,"dark");
-                check("true".equals(evaluate(web,"(()=>{const b=document.getElementById('settingsButton');if(!b)return false;b.click();return true})()")),"open settings");
-                check("true".equals(evaluate(web,"(()=>{const b=document.querySelector('[data-settings-section=appearance]');if(!b)return false;b.click();return true})()")),"appearance settings");
-                check("true".equals(evaluate(web,"(()=>{const b=document.querySelector('[data-appearance=light]');if(!b)return false;b.click();return true})()")),"save appearance");
+                chooseLightTheme(web);
                 byte[] saved=awaitAppearance(storage,"light");
                 JSONObject before=new JSONObject(original), after=new JSONObject(new String(saved,StandardCharsets.UTF_8));
-                for(String field:new String[]{"journal","journalDrafts","calendarEvents"})
+                for(String field:new String[]{"journal","journalArchive","journalDrafts","calendarEvents"})
                     check(before.get(field).toString().equals(after.get(field).toString()),"saved records: "+field);
                 try(FileOutputStream output=new FileOutputStream(new File(context.getFilesDir(),"crash-save.sha256"))){
                     output.write(MessageDigest.getInstance("SHA-256").digest(saved));
@@ -342,11 +337,9 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
                 check(Arrays.equals(ORIGINAL,storage.load()),"previous commit survived partial replacement");
                 WebView web=findWebView(launch(context));
                 awaitMigrated(web,"dark");
-                check("true".equals(evaluate(web,"(()=>{const b=document.getElementById('settingsButton');if(!b)return false;b.click();return true})()")),"open settings");
-                check("true".equals(evaluate(web,"(()=>{const b=document.querySelector('[data-settings-section=appearance]');if(!b)return false;b.click();return true})()")),"appearance settings");
-                check("true".equals(evaluate(web,"(()=>{const b=document.querySelector('[data-appearance=light]');if(!b)return false;b.click();return true})()")),"save appearance");
+                chooseLightTheme(web);
                 byte[] saved=awaitAppearance(storage,"light");
-                awaitTrue(web,"document.documentElement.dataset.astraTheme==='light'");
+                awaitTrue(web,"!!document.querySelector('#app:not(.night)')");
                 // Store only the hash of the synthetic committed snapshot.
                 try(FileOutputStream output=new FileOutputStream(new File(context.getFilesDir(),"crash-save.sha256"))){
                     output.write(MessageDigest.getInstance("SHA-256").digest(saved));
@@ -362,7 +355,7 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
                 check(Arrays.equals(expected,MessageDigest.getInstance("SHA-256").digest(saved)),"exact last committed bytes");
                 JSONObject before=new JSONObject(original);
                 JSONObject after=new JSONObject(new String(saved,StandardCharsets.UTF_8));
-                for(String field:new String[]{"journal","journalDrafts","calendarEvents"}){
+                for(String field:new String[]{"journal","journalArchive","journalDrafts","calendarEvents"}){
                     check(before.get(field).toString().equals(after.get(field).toString()),"preserved "+field);
                 }
                 Activity activity=launch(context);
@@ -459,7 +452,7 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
                 if (!nativeProbe) check(Arrays.equals(ORIGINAL,storage.load()),"authenticated bytes at WebView boundary");
                 rememberHash(context,base);
             }
-            check("true".equals(evaluate(web,"document.querySelector('#app').childElementCount===0")),"startup not yet published");
+            check("true".equals(evaluate(web,"!document.querySelector('#app')")),"startup not yet published");
             checkpoint(context,step);
             return;
         }
@@ -470,16 +463,14 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
             assertReadWriteRefused(storage);
             Activity activity=launch(context);
             WebView web=findWebView(activity);
-            awaitTrue(web,"!!document.querySelector('dialog[aria-label=\"Récupération du stockage\"][open]')"
+            awaitTrue(web,"!!document.querySelector('#storageFailure[open]')"
                     +" && localStorage.getItem('astra-public-v1')==="+JSONObject.quote(original)
                     +" && localStorage.getItem('astra-native-storage-v1')===null");
-            // Observe the actual explicit export bytes without creating a download.
-            check("true".equals(evaluate(web,"(()=>{const d=document.querySelector('dialog[aria-label=\"Récupération du stockage\"]');"
-                    +"const b=[...d.querySelectorAll('button')].find(x=>x.textContent.startsWith('Exporter une copie'));"
-                    +"if(!b)return false;const make=URL.createObjectURL.bind(URL);"
-                    +"URL.createObjectURL=blob=>{blob.text().then(t=>window.__astraRecoveryExport=t);return make(blob)};"
-                    +"HTMLAnchorElement.prototype.click=function(){};b.click();return true})()")),"explicit recovery export offered");
-            awaitTrue(web,"window.__astraRecoveryExport==="+JSONObject.quote(original));
+            // Observe the actual export message without opening the system picker.
+            check("true".equals(evaluate(web,"(()=>{const b=[...document.querySelectorAll('#storageFailure button')]"
+                    +".find(x=>x.textContent.startsWith('Exporter une copie'));if(!b)return false;"
+                    +"window.ASTRA_NATIVE_FILES={postMessage:text=>window.__astraRecoveryExport=text};b.click();return true})()")),"explicit recovery export offered");
+            awaitTrue(web,"window.__astraRecoveryExport==='astra.json\\n'+JSON.stringify({...JSON.parse("+JSONObject.quote(original)+"),format:'astra-public-v1'})");
             checkHash(context,partial);
             check(!base.exists() && keys.containsAlias(ALIAS),"no silent reset after first write");
             finishActivity(activity);
@@ -494,13 +485,13 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
             Activity activity=launch(context);
             WebView web=findWebView(activity);
             try {
-                awaitTrue(web,"!!document.querySelector('dialog[aria-label=\"Récupération du stockage\"][open]')");
+                awaitTrue(web,"!!document.querySelector('#storageFailure[open]')");
             } catch (AssertionError timeout) {
                 // Only boolean diagnostics from the isolated synthetic origin;
                 // never return values, snapshot content or keys to the host.
                 String diagnostic=evaluate(web,"JSON.stringify({required:window.ASTRA_ENCRYPTED_REQUIRED===true,"
                         +"ready:window.ASTRA_STORAGE_READY===true,bridge:!!window.ASTRA_NATIVE_STORAGE,"
-                        +"dialog:!!document.querySelector('dialog[aria-label=\"Récupération du stockage\"][open]'),"
+                        +"dialog:!!document.querySelector('#storageFailure[open]'),"
                         +"legacy:localStorage.getItem('astra-public-v1')!==null,"
                         +"marker:localStorage.getItem('astra-native-storage-v1')==='1',"
                         +"published:document.querySelector('#app')?.childElementCount>0})");
@@ -509,7 +500,7 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
             check("true".equals(evaluate(web,"localStorage.getItem('astra-public-v1')===null")),"no plaintext resurrection on key loss");
             check("true".equals(evaluate(web,"localStorage.getItem('astra-native-storage-v1')==="+
                     (nativeOnly?"null":"'1'"))),"ownership marker unchanged on key loss");
-            check("true".equals(evaluate(web,"![...document.querySelector('dialog[aria-label=\"Récupération du stockage\"]').querySelectorAll('button')].some(b=>b.textContent.startsWith('Exporter une copie'))")),"no fabricated decrypted export");
+            check("true".equals(evaluate(web,"![...document.querySelector('#storageFailure').querySelectorAll('button')].some(b=>b.textContent.startsWith('Exporter une copie'))")),"no fabricated decrypted export");
             keys.load(null);
             check(!keys.containsAlias(ALIAS),"key not regenerated on startup");
             checkHash(context,base);
@@ -571,12 +562,12 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
     }
 
     private boolean awaitMigrationState(WebView web,AndroidEncryptedStorage storage,byte[] expected) throws Exception {
-        String pending="!!document.querySelector('dialog[aria-label=\"Migration du stockage en attente\"][open]')";
-        awaitTrue(web,"window.ASTRA_ENCRYPTED_REQUIRED===true && localStorage.getItem('astra-native-storage-v1')==='1' && localStorage.getItem('astra-public-v1')===null && ("+pending+" || document.querySelector('#app').childElementCount>0)");
+        String pending="!!document.querySelector('#migrationPending[open]')";
+        awaitTrue(web,"window.ASTRA_ENCRYPTED_REQUIRED===true && localStorage.getItem('astra-native-storage-v1')==='1' && localStorage.getItem('astra-public-v1')===null && ("+pending+" || document.querySelector('#app')?.childElementCount>0)");
         EncryptedStateVault.Record record=storage.loadRecord();
         check(record.hasMigration() && Arrays.equals(expected,record.bytes()),"exact authenticated migrated payload");
         if(record.pending()){
-            check("true".equals(evaluate(web,pending+" && document.querySelector('#app').childElementCount===0")),"pending blocks UI publication");
+            check("true".equals(evaluate(web,pending+" && !document.querySelector('#app')")),"pending blocks UI publication");
             try { storage.replace(expected,NEXT); throw new AssertionError("pending native write accepted"); }
             catch(IOException refused) { /* Native gate, not only the UI. */ }
             check(Arrays.equals(expected,storage.load()),"blocked write preserved payload");
@@ -587,7 +578,7 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
     }
 
     private void awaitMigrated(WebView web,String theme) throws Exception {
-        awaitTrue(web,"window.ASTRA_ENCRYPTED_REQUIRED===true && localStorage.getItem('astra-native-storage-v1')==='1' && localStorage.getItem('astra-public-v1')===null && document.querySelector('#app').childElementCount>0 && document.documentElement.dataset.astraTheme==="+JSONObject.quote(theme));
+        awaitTrue(web,"window.ASTRA_ENCRYPTED_REQUIRED===true && localStorage.getItem('astra-native-storage-v1')==='1' && localStorage.getItem('astra-public-v1')===null && document.querySelector('#app')?.childElementCount>0 && !!document.querySelector('#app"+("dark".equals(theme)?".night":":not(.night)")+"')");
     }
 
     private static void checkpoint(Context context,String step) throws Exception {
@@ -660,6 +651,12 @@ public final class StorageDeviceInstrumentation extends Instrumentation {
             Thread.sleep(250);
         }
         throw new AssertionError("UI write acknowledgement timeout");
+    }
+
+    // Mutate through the actual UI, not a second bridge client.
+    private void chooseLightTheme(WebView web) throws Exception {
+        check("true".equals(evaluate(web,"(()=>{const b=document.getElementById('gear');if(!b)return false;b.click();return true})()")), "open settings");
+        check("true".equals(evaluate(web,"(()=>{const b=document.querySelector('dialog [data-do=\"paper:1\"]');if(!b)return false;b.click();return true})()")), "save appearance");
     }
 
     private static void check(boolean condition,String name) {

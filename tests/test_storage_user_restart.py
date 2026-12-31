@@ -31,10 +31,10 @@ class RestartSelectors(unittest.TestCase):
     def test_foreign_or_disabled_button_not_selected(self):
         self.assertIsNone(m.labeled([node("Ouvrir les paramètres Android","other.app"),node("Ouvrir les paramètres Android",enabled="false")],"Ouvrir les paramètres Android",m.TARGET))
     def test_pending_takes_precedence_over_ready(self):
-        self.assertEqual(m.startup_state([node("Bienvenue dans ASTRA"),node("Ouvrir les paramètres Android")]),"pending")
+        self.assertEqual(m.startup_state([node("Calendrier"),node("Ouvrir les paramètres Android")]),"pending")
     def test_ready_is_scoped(self):
-        self.assertIsNone(m.startup_state([node("Bienvenue dans ASTRA","other.app")]))
-        self.assertEqual(m.startup_state([node("Bienvenue dans ASTRA")]),"ready")
+        self.assertIsNone(m.startup_state([node("Calendrier","other.app")]))
+        self.assertEqual(m.startup_state([node("Calendrier")]),"ready")
 
     def test_logcat_selector_rejects_unrelated_or_secret_lines(self):
         sample = "\n".join([

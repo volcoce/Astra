@@ -31,12 +31,12 @@ public final class CloudStorageTest {
     private static final String TEST_PACKAGE = "org.astra.publicapp.preview.storagetest";
     private static final String ALIAS = "astra.local-state.v1";
     private static final byte[] FIRST = ("{\"profile\":null,\"appearance\":\"dark\","
-            + "\"journal\":{\"2000-01-02\":{\"mood\":3,\"energy\":4,\"tags\":[],"
-            + "\"note\":\"SYNTHETIC-CLOUD-FIXTURE\",\"updatedAt\":\"\"}},"
+            + "\"journal\":{\"2000-01-02\":{\"mood\":3,"
+            + "\"note\":\"SYNTHETIC-CLOUD-FIXTURE\"}},\"journalVersion\":2,"
             + "\"journalDrafts\":{},\"calendarEvents\":[]}").getBytes(StandardCharsets.UTF_8);
     private static final byte[] NEXT = ("{\"profile\":null,\"appearance\":\"light\","
-            + "\"journal\":{\"2000-01-02\":{\"mood\":3,\"energy\":4,\"tags\":[],"
-            + "\"note\":\"SYNTHETIC-CLOUD-FIXTURE\",\"updatedAt\":\"\"}},"
+            + "\"journal\":{\"2000-01-02\":{\"mood\":3,"
+            + "\"note\":\"SYNTHETIC-CLOUD-FIXTURE\"}},\"journalVersion\":2,"
             + "\"journalDrafts\":{},\"calendarEvents\":[]}").getBytes(StandardCharsets.UTF_8);
 
     @Test public void isolatedKeystoreWebViewAndTamperFailClosed() throws Exception {
@@ -86,7 +86,7 @@ public final class CloudStorageTest {
                         "window.ASTRA_ENCRYPTED_REQUIRED===true"
                         + " && localStorage.getItem('astra-public-v1')===null"
                         + " && document.querySelector('#app')?.childElementCount>0"
-                        + " && document.documentElement.dataset.astraTheme==='dark'"));
+                        + " && !!document.querySelector('#app.night')"));
                 if (!published) Thread.sleep(1000);
             }
             assertTrue("Native state did not reach actual WebView UI", published);

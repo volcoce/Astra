@@ -89,7 +89,7 @@ def main():
             ensure(not shell("pidof",TARGET,check=False),"app not stopped")
             lines=(out/"user-restart.interruption.txt").read_text().splitlines()
             ensure("INSTRUMENTATION_CODE: 0" in lines and "INSTRUMENTATION_RESULT: shortMsg=Process crashed." in lines,"no interrupted instrumentation proof")
-            input("Ouvre maintenant ASTRA Storage Test depuis son icône. Si le dialogue revient, répète l’arrêt. Quand Bienvenue dans ASTRA est visible, appuie sur Entrée ici.")
+            input("Ouvre maintenant ASTRA Storage Test depuis son icône. Si le dialogue revient, répète l’arrêt. Quand le menu du bas est visible, appuie sur Entrée ici.")
             new=shell("pidof",TARGET,check=False)
             ensure(re.fullmatch(r"\d+",new) and new!=old,"no independent launched process")
             (out/"user-restart.lifecycle.txt").write_text(f"previous_pid={old} new_pid={new} user_reported_ready=true\n")
