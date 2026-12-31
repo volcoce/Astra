@@ -7,6 +7,13 @@ const exportsStub = {
   astra_body_longitude: () => 12, astra_moon_phase: () => 34, astra_sidereal_time: () => 5,
   astra_next_moon_quarter: (ms, field) => field ? ms + 1 : 2, astra_moon_illuminated_fraction: () => 0.5,
   astra_next_crossing: (body, latitude, longitude, height, direction) => direction ? Infinity : 1000, astra_next_culmination: () => 2000,
+  astra_lahiri_approx: () => 24, astra_is_retrograde: () => 1, astra_sign_of: () => 3,
+  astra_next_sign_change: (body, zodiac) => zodiac ? Infinity : 3000,
+  astra_find_exact_aspects: () => 1, astra_exact_aspect_value: (index, field) => [0, 9, 240, 4000][field],
+  astra_closest_aspect: (first, second, field) => [2, 0.25, 1][field],
+  astra_nearest_exact_aspect: (...args) => args[1] === 10 ? args[2] : Infinity,
+  astra_natal_aspect: (first, second, limit) => limit ? 30125 : -1,
+  astra_house_cusp: (ascendant, system, house) => system * 100 + house, astra_in_house: () => 0,
   astra_tropical_house_value: (...args) => args.at(-1) === 14 ? 1 : args.at(-1)
 }
 const at = new Date('2026-01-01T12:00:00Z')
@@ -29,9 +36,9 @@ test('the Rust adapter checks versions and exports', () => {
 
 test('unsupported Rust values throw', () => {
   const missing = createRustProvider({...exportsStub, astra_body_longitude: () => NaN, astra_sidereal_time: () => NaN})
-  assert.throws(() => missing.tropicalLongitude('Sun', at), /indisponible/)
+  assert.throws(() => missing.longitude('Sun', at, 'tropical'), /indisponible/)
   assert.throws(() => missing.houses(at, 48, 2), /indisponible/)
-  assert.throws(() => missing.tropicalLongitude('Chiron', at), /inconnu/)
+  assert.throws(() => missing.longitude('Chiron', at, 'tropical'), /inconnu/)
 })
 
 test('Rust house fields keep the application shape and polar label', () => {
@@ -50,4 +57,23 @@ test('Rust events become dates, and an absent rise or set is null', () => {
   const failing = createRustProvider({...exportsStub, astra_next_crossing: () => NaN, astra_next_culmination: () => NaN})
   assert.throws(() => failing.nextCrossing('Sun', place, 'rise', at, 1), /indisponible/)
   assert.throws(() => failing.nextCulmination('Sun', place, at), /indisponible/)
+})
+
+test('Rust rules keep the application shape', () => {
+  const engine = createRustProvider(exportsStub)
+  assert.equal(engine.isRetrograde('Mars', at), true)
+  assert.deepEqual(engine.nextSignChange('Moon', at, at), new Date(3000))
+  assert.equal(engine.nextSignChange('Moon', at, at, 'sidereal'), null)
+  assert.deepEqual(engine.exactAspects(at, at), [{a: 'Sun', b: 'Pluto', angle: 240, at: new Date(4000)}])
+  const aspect = engine.closestAspect(1, 2)
+  assert.deepEqual(aspect, {index: 2, orb: 0.25, ahead: true})
+  assert.deepEqual(engine.nearestExactAspect('Moon', 5000, aspect, at), new Date(5000))
+  assert.equal(engine.nearestExactAspect('Moon', 'Sun', aspect, at), null)
+  assert.deepEqual(engine.natalAspect(0, 120, 5), {index: 3, orb: 1.25})
+  assert.equal(engine.natalAspect(0, 120, 0), null)
+  assert.deepEqual(engine.houseCusps(0, 'whole').slice(0, 2), [101, 102])
+  assert.equal(engine.inHouse(1, 2, 3), false)
+  const failing = createRustProvider({...exportsStub, astra_natal_aspect: () => -2, astra_find_exact_aspects: () => NaN})
+  assert.throws(() => failing.natalAspect(0, 0, -1), /Aspect/)
+  assert.throws(() => failing.exactAspects(at, at), /indisponible/)
 })

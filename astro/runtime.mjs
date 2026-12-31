@@ -5,7 +5,7 @@ import {activeProvider,engineId,loadEngine} from './ephemeris-provider.mjs';
 import {selectHouseSystem,HOUSE_SYSTEMS,houseOf,natalAspects} from './natal.mjs';
 import {layoutPlanetLabels,MIN_LABEL_SPACING_DEGREES,groupWheelPlanets} from './chart-layout.mjs';
 import {formatSignExact,formatOrbExact,filterNatalAspects,natalDistribution,natalDignities,describeNatalPillar,describeNatalPlanet,describeNatalHouse,describeNatalAspect,NATAL_ASPECT_FILTERS} from './natal-learning.mjs';
-import {ASPECTS,BODY_IDS,TARGETS,mod,signed,angularDistance,zodiacLongitude,lahiriApprox,formatSign,signNames,localToUtc,isoDay,validateProfile} from './core.mjs';
+import {ASPECTS,BODY_IDS,TARGETS,mod,signed,angularDistance,formatSign,signNames,localToUtc,isoDay,validateProfile} from './core.mjs';
 export {ASPECTS,formatSign,localToUtc,validateProfile,describeEvent,describeAspectPair,PLANET_ROLES,DISCLAIMER,searchCities,normalizePlace,houseOf,layoutPlanetLabels,MIN_LABEL_SPACING_DEGREES,groupWheelPlanets,formatSignExact,formatOrbExact,filterNatalAspects,natalDistribution,natalDignities,describeNatalPillar,describeNatalPlanet,describeNatalHouse,describeNatalAspect,NATAL_ASPECT_FILTERS,selectHouseSystem,HOUSE_SYSTEMS};
 // Keep the mutable browser export independent of the shared body order.
 export const BODIES = [...BODY_IDS];
@@ -20,23 +20,30 @@ export function automaticTransitOrb(body,aspectAngle){
   return Math.round(base*factor*100)/100;
 }
 const DAY=86400000;
-export function tropicalLongitude(body,date) {return activeProvider().tropicalLongitude(body,date);}
-export function longitude(body,date,mode='tropical') {return zodiacLongitude(tropicalLongitude(body,date),date,mode);}
+export function longitude(body,date,mode='tropical') {return activeProvider().longitude(body,date,mode);}
+export function tropicalLongitude(body,date) {return longitude(body,date);}
+/** Sign of a longitude, from 0 Aries to 11 Pisces. */
+export function signIndex(value) {return activeProvider().signIndex(value);}
+/** First instant in another sign, up to and including until, or null. */
+export function nextSignChange(body,from,until,mode='tropical') {return activeProvider().nextSignChange(body,from,until,mode);}
+/** Aspects that become exact between two bodies, in order. angle is directed, 0 to 300. */
+export function exactAspects(from,until) {return activeProvider().exactAspects(from,until);}
+/** Aspect nearest to the angle between two longitudes: index in ASPECTS, orb, ahead. */
+export function closestAspect(first,second) {return activeProvider().closestAspect(first,second);}
+/** Exact instant nearest to a date, or null. other is a body or a fixed longitude. */
+export function nearestExactAspect(body,other,aspect,date) {return activeProvider().nearestExactAspect(body,other,aspect,date);}
 export function natalChart(profile,mode='tropical',houseSystem='placidus') {
   if(!['tropical','sidereal'].includes(mode))throw Error('Zodiaque inconnu');
   if(!Object.hasOwn(HOUSE_SYSTEMS,houseSystem))throw Error('Système de maisons inconnu');
   const birth=validateProfile(profile);
   const positions=Object.fromEntries(BODIES.map(body=>[body,longitude(body,birth,mode)]));
-  // Geocentric motion at the birth instant; signed handles the 360° wrap.
   // The noon estimate is indicative when the birth time is unknown.
-  const retrogrades=Object.fromEntries(BODIES.map(body=>[body,
-    signed(tropicalLongitude(body,new Date(birth.getTime()+3600000))-
-      tropicalLongitude(body,new Date(birth.getTime()-3600000)))<0]));
+  const retrogrades=Object.fromEntries(BODIES.map(body=>[body,activeProvider().isRetrograde(body,birth)]));
   const timeKnown=profile.timeKnown!==false;
   const tropical=timeKnown?activeProvider().houses(birth,profile.latitude,profile.longitude):null;
   // Sidereal cusps use the same local horizon and Placidus geometry, with longitudes
   // shifted by the approximate Lahiri ayanamsa. No saved profile or lookup tables.
-  const shift=mode==='sidereal'?lahiriApprox(birth):0;
+  const shift=mode==='sidereal'?activeProvider().ayanamsa(birth):0;
   const zodiacBase=!timeKnown?null:shift===0?tropical:{
     ...tropical,ascendant:mod(tropical.ascendant-shift),
     midheaven:mod(tropical.midheaven-shift),
@@ -125,21 +132,15 @@ export function sunSignIngress(day,zone='UTC',mode='tropical'){
   next.setUTCDate(next.getUTCDate()+1);
   const start=localToUtc(day,'00:00',zone).getTime();
   const end=localToUtc(next.toISOString().slice(0,10),'00:00',zone).getTime();
-  const signAt=t=>Math.floor(mod(longitude('Sun',new Date(t),mode))/30);
-  const fromIndex=signAt(start),toIndex=signAt(end-1);
-  if(fromIndex===toIndex)return null;
-  let left=start,right=end;
-  for(let i=0;i<42&&right-left>10000;i++){
-    const mid=(left+right)/2;
-    if(signAt(mid)===fromIndex)left=mid;else right=mid;
-  }
-  const at=new Date(Math.round((left+right)/2)).toISOString();
+  const change=nextSignChange('Sun',new Date(start),new Date(end-1),mode);
+  if(!change)return null;
+  const at=change.toISOString(),toIndex=signIndex(longitude('Sun',change,mode)),fromIndex=(toIndex+11)%12;
   return {at,fromIndex,toIndex,
     fromSign:signNames[fromIndex],toSign:signNames[toIndex],mode};
 }
 
 /** Determine each lunar zodiac-sign ingress within one civil day.
- * Bracket sign boundaries in 2-hour samples, then bisect until < 10 sec.
+ * The engine finds each boundary; the result is rounded to the minute.
  * Day bounds use midnight in the supplied IANA timezone, including DST.
  * A daily noon snapshot may therefore have another sign than the Full Moon
  * occurring later the same day.
@@ -153,24 +154,11 @@ export function moonSignChanges(day,zone='UTC',mode='tropical'){
   next.setUTCDate(next.getUTCDate()+1);
   const start=localToUtc(day,'00:00',zone).getTime();
   const end=localToUtc(next.toISOString().slice(0,10),'00:00',zone).getTime();
-  const index=t=>Math.floor(mod(longitude('Moon',new Date(t),mode))/30);
   const result=[];
-  let left=start,from=index(left);
-  const step=2*3600000;
-  while(left<end){
-    const right=Math.min(left+step,end);
-    const to=index(right);
-    if(to!==from){
-      let lo=left,hi=right;
-      for(let k=0;k<40&&hi-lo>10000;k++){
-        const mid=(lo+hi)/2;
-        if(index(mid)===from)lo=mid;else hi=mid;
-      }
-      const at=new Date(Math.round(((lo+hi)/2)/60000)*60000);
-      result.push({at:at.toISOString(),fromSign:signNames[from],toSign:signNames[to],
-        fromIndex:from,toIndex:to,mode});
-    }
-    left=right;from=to;
+  for(let from=new Date(start),change;(change=nextSignChange('Moon',from,new Date(end),mode));from=change){
+    const toIndex=signIndex(longitude('Moon',change,mode)),fromIndex=(toIndex+11)%12;
+    result.push({at:new Date(Math.round(change.getTime()/60000)*60000).toISOString(),
+      fromSign:signNames[fromIndex],toSign:signNames[toIndex],fromIndex,toIndex,mode});
   }
   return result;
 }
@@ -348,4 +336,4 @@ export function calculateMonth(profile,year,month,mode='tropical',orb='auto',opt
   return {year,month,mode,orb,chart,days,exact:exact.length,stations:stations.length,phases:phases.length,
     approximateNatal:!chart.timeKnown,calculatedAt:new Date().toISOString()};
 }
-if(typeof window!=='undefined')window.ASTRA_ENGINE={moonIlluminatedFraction,moonQuarters,nextCrossing,nextCulmination,engineId,loadEngine,angularDistance,mod,longitude,signNames,isoDay,BODIES,BODY_FR,describeAspectPair,PLANET_ROLES,natalChart,calculateMonth,moonPhase,dailySky,sunSignIngress,moonSignChanges,upcomingMoonPhases,transitContactWindow,secondaryProgressions,compositeMidpoints,formatSign,validateProfile,localToUtc,describeEvent,DISCLAIMER,searchCities,normalizePlace,houseOf,layoutPlanetLabels,MIN_LABEL_SPACING_DEGREES,groupWheelPlanets,formatSignExact,formatOrbExact,filterNatalAspects,natalDistribution,natalDignities,describeNatalPillar,describeNatalPlanet,describeNatalHouse,describeNatalAspect,NATAL_ASPECT_FILTERS,transitSnapshot,HOUSE_SYSTEMS};
+if(typeof window!=='undefined')window.ASTRA_ENGINE={moonIlluminatedFraction,moonQuarters,nextCrossing,nextCulmination,engineId,loadEngine,signIndex,nextSignChange,exactAspects,closestAspect,nearestExactAspect,angularDistance,mod,longitude,signNames,isoDay,BODIES,BODY_FR,describeAspectPair,PLANET_ROLES,natalChart,calculateMonth,moonPhase,dailySky,sunSignIngress,moonSignChanges,upcomingMoonPhases,transitContactWindow,secondaryProgressions,compositeMidpoints,formatSign,validateProfile,localToUtc,describeEvent,DISCLAIMER,searchCities,normalizePlace,houseOf,layoutPlanetLabels,MIN_LABEL_SPACING_DEGREES,groupWheelPlanets,formatSignExact,formatOrbExact,filterNatalAspects,natalDistribution,natalDignities,describeNatalPillar,describeNatalPlanet,describeNatalHouse,describeNatalAspect,NATAL_ASPECT_FILTERS,transitSnapshot,HOUSE_SYSTEMS};

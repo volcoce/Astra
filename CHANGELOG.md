@@ -6,7 +6,7 @@ Ce fichier résume les grandes évolutions du projet. Il ne décrit **pas** les 
 - Une seule interface : Mon ciel, Calendrier, Ce jour, Journal et Explorer. L'ancienne interface à quatre onglets est retirée.
 - Les journaux existants sont migrés. Les événements personnels et les brouillons restent enregistrés et sauvegardés, sans éditeur dédié.
 - Ne sont plus proposés : la comparaison de deux dates, le zodiaque sidéral, le choix du système de maisons, les deux palettes de couleurs et l'écran de diagnostic.
-- Les positions, les maisons et les événements du ciel sont calculés uniquement par le moteur Rust. L'ancien moteur et son réglage sont retirés.
+- Les positions, les maisons, les aspects, les rétrogradations, les signes et les événements du ciel sont calculés uniquement par le moteur Rust. L'heure d'entrée du Soleil dans un signe est plus précise de quelques secondes. L'ancien moteur et son réglage sont retirés.
 
 ## 0.8.17 — Calendrier solaire
 - Les jours de transition entre signes solaires sont représentés moitié/moitié dans la grille. L'heure astronomique réelle est conservée séparément.

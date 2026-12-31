@@ -5,6 +5,7 @@
  */
 import * as Astronomy from 'astronomy-engine';
 import {mod} from '../astro/core.mjs';
+import {closestAspect,houseOf,lahiriApprox,natalAspects,referenceRules,signIndex,wholeOrEqualCusps,zodiacLongitude} from './reference-rules.mjs';
 const RAD=Math.PI/180;
 const DEG=180/Math.PI;
 
@@ -72,12 +73,26 @@ export function tropicalHouses(date,latitude,longitude,greenwichSiderealHours) {
   }catch{return fallback();}
 }
 const observer=({latitude,longitude,height})=>new Astronomy.Observer(latitude,longitude,height);
+function tropicalLongitude(body,date) {
+  if(body==='Moon') return Astronomy.EclipticGeoMoon(date).lon;
+  // IMPORTANT: EclipticLongitude() is heliocentric! We need GeoVector -> Ecliptic().
+  return Astronomy.Ecliptic(Astronomy.GeoVector(body,date,true)).elon;
+}
 export const referenceEngine=Object.freeze({
   id:'astronomy-engine@2.1.19',
-  tropicalLongitude(body,date) {
-    if(body==='Moon') return Astronomy.EclipticGeoMoon(date).lon;
-    // IMPORTANT: EclipticLongitude() is heliocentric! We need GeoVector -> Ecliptic().
-    return Astronomy.Ecliptic(Astronomy.GeoVector(body,date,true)).elon;
+  ...referenceRules(tropicalLongitude),
+  longitude:(body,date,mode)=>zodiacLongitude(tropicalLongitude(body,date),date,mode),
+  ayanamsa:lahiriApprox,
+  signIndex,
+  closestAspect,
+  houseCusps:wholeOrEqualCusps,
+  natalAspect(first,second,maxOrb) {
+    const [match]=natalAspects({first,second},maxOrb);
+    return match?{index:['Conjonction','Sextile','Carré','Trigone','Opposition'].indexOf(match.aspect),orb:match.orb}:null;
+  },
+  inHouse(longitude,cusp,next) {
+    // The former rule reads twelve cusps; the others are empty houses elsewhere.
+    return houseOf(longitude,[cusp,...Array(11).fill(next)])===1;
   },
   moonPhase:date=>Astronomy.MoonPhase(date),
   moonIlluminatedFraction:date=>Astronomy.Illumination('Moon',date).phase_fraction,

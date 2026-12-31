@@ -12,7 +12,7 @@ pub enum Aspect {
 }
 
 impl Aspect {
-    const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Conjunction,
         Self::Sextile,
         Self::Square,
@@ -31,7 +31,7 @@ impl Aspect {
         }
     }
 
-    const fn code(self) -> i32 {
+    pub(crate) const fn code(self) -> i32 {
         match self {
             Self::Conjunction => 0,
             Self::Sextile => 1,
@@ -73,11 +73,8 @@ pub struct AspectMatch {
     pub orb_hundredths: u16,
 }
 
-fn match_raw(first: f64, second: f64, limit: OrbLimit) -> Result<Option<AspectMatch>, AspectError> {
-    let separation = angular_distance(first, second);
-    if !separation.is_finite() {
-        return Err(AspectError::InvalidAngle);
-    }
+/// Aspect nearest to a separation in degrees, with its unrounded orb.
+pub(crate) fn closest_aspect(separation: f64) -> (Aspect, f64) {
     let mut aspect = Aspect::Conjunction;
     let mut delta = separation;
     for candidate in Aspect::ALL.into_iter().skip(1) {
@@ -88,6 +85,15 @@ fn match_raw(first: f64, second: f64, limit: OrbLimit) -> Result<Option<AspectMa
             delta = candidate_delta;
         }
     }
+    (aspect, delta)
+}
+
+fn match_raw(first: f64, second: f64, limit: OrbLimit) -> Result<Option<AspectMatch>, AspectError> {
+    let separation = angular_distance(first, second);
+    if !separation.is_finite() {
+        return Err(AspectError::InvalidAngle);
+    }
+    let (aspect, delta) = closest_aspect(separation);
     // Compare the unrounded orb, then round the positive value for display.
     if delta > limit.0 {
         return Ok(None);

@@ -16,7 +16,7 @@ Rust core (rust/astra-core/)
   -> the only numerical engine, packaged in every build
 ```
 
-ASTRA currently distributes an Android WebView shell and a browser UI. The app calculates positions, houses and sky events in Rust. [The ephemeris provider](astro/ephemeris-provider.mjs) is its only caller; see [the engine contract](docs/rust-core-contract.md#application-engine). Migration to Rust is **incremental and test-first**; aspects, houses other than Placidus and sign rules are still JavaScript.
+ASTRA currently distributes an Android WebView shell and a browser UI. The app calculates positions, houses, aspects, retrogrades, signs and sky events in Rust. [The ephemeris provider](astro/ephemeris-provider.mjs) is its only caller; see [the engine contract](docs/rust-core-contract.md#application-engine). Migration to Rust is **incremental and test-first**; functions that no screen uses are still JavaScript.
 
 ## Module ownership
 

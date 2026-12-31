@@ -3,6 +3,7 @@
 
 use crate::contract::{BirthTime, HouseSystem, Longitude};
 use crate::normalize_angle;
+use crate::sky_rules::in_house;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HouseError {
@@ -51,12 +52,8 @@ fn locate_house(longitude: f64, cusps: &[f64; 12]) -> Option<u8> {
         .zip(cusps.iter().cycle().skip(1))
         .zip(1_u8..=12)
     {
-        let start = normalize_angle(*cusp);
-        let end = normalize_angle(*next);
-        let distance = normalize_angle(longitude - start);
-        let width = normalize_angle(end - start);
         // Keep the legacy first-match rule, including coincident cusps.
-        if distance < width || (width == 0.0 && distance == 0.0) {
+        if in_house(longitude, *cusp, *next) {
             return Some(house);
         }
     }
