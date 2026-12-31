@@ -99,7 +99,7 @@ test('local full validation and CI share every current-version stage', () => {
   const all = script.slice(script.indexOf('  all)'), script.indexOf('  standards)'));
   assert.match(script, /^set -euo pipefail$/m);
   for (const [source, stages] of [
-    [android, ['dependencies', 'assets', 'lint-css', 'engine', 'browser-install', 'smoke', 'referential', 'catalog', 'responsive', 'matrix', 'visual', 'android-sdk', 'signing', 'android-build', 'android-evidence']],
+    [android, ['dependencies', 'assets', 'preview-engine', 'lint-css', 'engine', 'browser-install', 'smoke', 'referential', 'catalog', 'responsive', 'matrix', 'visual', 'android-sdk', 'signing', 'android-build', 'android-evidence']],
     [rust, ['rust-toolchain', 'rust-format', 'rust-lint', 'rust-tests', 'rust-wasm', 'rust-parity']],
     [standards, ['standards']]
   ]) {
@@ -125,6 +125,13 @@ test('Android runtime manifest includes the HTML dependencies and excludes CSS s
   }
   assert.deepEqual(names.filter(name => name.endsWith('.css')), ['astra.bundle.css']);
   assert.ok(!names.includes('manifest.webmanifest'));
+  // The test engine reaches debug builds only.
+  const preview = read('app/preview-runtime-assets.txt').trim().split(/\r?\n/);
+  assert.deepEqual(preview, ['astra_core.wasm']);
+  assert.ok(preview.every(name => !names.includes(name)));
+  const gradle = read('app/build.gradle.kts');
+  assert.match(gradle, /getByName\("debug"\)\.assets\.setSrcDirs\(listOf\(previewAssetDirectory\)\)/);
+  assert.match(gradle, /getByName\("main"\)\.assets\.setSrcDirs\(listOf\(runtimeAssetDirectory\)\)/);
   assert.ok(read(assets + 'manifest.webmanifest').length > 0);
 });
 

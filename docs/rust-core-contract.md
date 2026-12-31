@@ -1,6 +1,6 @@
 # R1 — ASTRA Core engine contract
 
-**Status:** experimental Rust API, not integrated into the application runtime. R0 retains its scalar ABI version 1 and numerical rules. R1 adds validated types without changing the ABI, stored data or current JavaScript exports. No new Cargo dependency is introduced.
+**Status:** experimental Rust API. The application can use it as an opt-in [test engine](#test-engine-in-preview-builds) in preview builds; JavaScript remains the default. R0 retains its scalar ABI version 1 and numerical rules. R1 adds validated types without changing the ABI, stored data or current JavaScript exports. No new Cargo dependency is introduced.
 
 The [astronomical engine validity envelope](rust-astronomical-envelope.md) distinguishes this prototype UTC domain from JPL dynamical coverage, actual UI/search margins and unavailable capabilities; it does not widen R1.
 
@@ -41,6 +41,18 @@ The scalar WASM exports are additive to ABI version 1 and return NaN for unsuppo
 | `astra_sidereal_time(unix_ms)` | Hours in [0, 24). |
 
 The planetary series and Pluto states in `analytical_tables.rs` are generated from the locked npm package by `node scripts/generate-ephemeris-tables.mjs`; `npm test` fails if they differ. WASM parity compares 4,097 instants across the whole domain, within 1e-7 degrees (hours for sidereal time).
+
+## Test engine in preview builds
+
+`astro/ephemeris-provider.mjs` owns the engine choice. It supplies body longitudes, moon phase and Placidus houses with their angles to `astro/runtime.mjs`. Everything built on them follows the choice: natal chart, daily sky, sign changes and aspects.
+
+- JavaScript is the default. The settings option loads `astra_core.wasm`, checks ABI version 1, ephemeris version 1 and the required exports, then selects Rust.
+- Still JavaScript with either engine: rise, set and culmination, lunar quarters, illuminated fraction, aspect selection, equal and whole-sign divisions, civil time.
+- An unsupported Rust value throws. It is never replaced by a JavaScript value for one calculation. If loading or startup fails, the app returns to JavaScript for good and says so in settings.
+- The choice is stored under `astra-engine-test`, outside `astra-public-v1` and backups. Calculated positions are not stored, so switching back needs no migration.
+- `app/preview-runtime-assets.txt` packages the module in debug builds only. Without the file, settings do not show the option.
+
+Retire this double path when [#56](https://github.com/volcoce/Astra/issues/56) removes the replaced JavaScript calculations, or remove the option if the test is abandoned. Galaxy A15 measurements ([#54](https://github.com/volcoce/Astra/issues/54)) are still required before any wider activation.
 
 ## Existing JavaScript API inventory
 

@@ -37,6 +37,15 @@ class ApkAssetsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unexpected assets'):
             self.check(self.entries + [('assets/style.css', b'source')])
 
+    def test_preview_asset_is_accepted_only_with_its_manifest(self):
+        entries = self.entries + [('assets/astra_core.wasm', b'wasm')]
+        (self.source / 'astra_core.wasm').write_bytes(b'wasm')
+        with self.assertRaisesRegex(ValueError, 'unexpected assets'):
+            self.check(entries)
+        preview = self.root / 'preview-runtime-assets.txt'
+        preview.write_text('astra_core.wasm\n', encoding='utf-8')
+        self.assertEqual(verify(self.apk, self.manifest, self.source, preview)[0], 3)
+
     def test_missing_asset(self):
         with self.assertRaisesRegex(ValueError, 'Missing assets'):
             self.check(self.entries[:1])

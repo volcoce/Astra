@@ -3,7 +3,8 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { SiderealTime } from 'astronomy-engine';
 import { BODY_IDS, mod, signed, angularDistance, lahiriApprox, zodiacLongitude } from '../astro/core.mjs';
-import { longitude, moonPhase } from '../astro/runtime.mjs';
+import { dailySky, longitude, moonPhase, moonSignChanges, natalChart, sunSignIngress } from '../astro/runtime.mjs';
+import { loadRustEngine, selectEngine } from '../astro/ephemeris-provider.mjs';
 
 import { natalAspects, selectHouseSystem, houseOf, tropicalHouses } from '../astro/natal.mjs';
 
@@ -212,4 +213,51 @@ test('All ten bodies, moon phase and sidereal time match the active JS engine', 
   assert.ok(Number.isNaN(wasm.astra_body_longitude(0, 0, 2)));
   console.log(`ASTRA ephemeris comparisons: ${(count + 1) * 22}; worst difference in degrees (hours for sidereal time): ` +
     JSON.stringify(worst));
+});
+
+
+test('Application results are the same with either engine', async () => {
+  await loadRustEngine(await readFile(file));
+  const both = compute => {
+    try {
+      selectEngine('javascript');
+      const expected = compute();
+      selectEngine('rust');
+      return [expected, compute()];
+    } finally {
+      selectEngine('javascript');
+    }
+  };
+  // Same structure, text and booleans; numbers within the house tolerance.
+  const same = (actual, expected, path) => {
+    if (typeof expected === 'number') assert.ok(Math.abs(actual - expected) <= 2e-6, `${path}: ${actual} != ${expected}`);
+    else if (expected && typeof expected === 'object') {
+      assert.deepEqual(Object.keys(actual), Object.keys(expected), path);
+      for (const key of Object.keys(expected)) if (key !== 'engine') same(actual[key], expected[key], `${path}.${key}`);
+    } else assert.equal(actual, expected, path);
+  };
+  const profiles = [
+    { date: '1994-05-12', time: '18:40', timezone: 'Europe/Paris', latitude: 48.8534, longitude: 2.3488 },
+    { date: '1900-01-01', time: '00:00', timezone: 'Pacific/Auckland', latitude: -36.85, longitude: 174.76 },
+    { date: '2100-12-31', time: '23:59', timezone: 'Pacific/Honolulu', latitude: 21.31, longitude: -157.86 },
+    { date: '1985-06-21', time: '12:00', timezone: 'Europe/Oslo', latitude: 69.65, longitude: 18.96 },
+    { date: '2000-02-29', time: null, timeKnown: false, timezone: 'Asia/Tokyo', latitude: 35.68, longitude: 139.69 },
+  ];
+  for (const [index, profile] of profiles.entries()) {
+    for (const mode of ['tropical', 'sidereal']) for (const system of ['placidus', 'equal', 'whole']) {
+      const [expected, actual] = both(() => natalChart(profile, mode, system));
+      same(actual, expected, `chart ${index} ${mode} ${system}`);
+      assert.notEqual(actual.engine, expected.engine);
+    }
+  }
+  // Ingress instants are bisected to seconds; compare the displayed day data.
+  for (let day = Date.UTC(2026, 0, 1, 12); day < Date.UTC(2027, 0, 1); day += 86400000) {
+    const date = new Date(day).toISOString().slice(0, 10);
+    const [expected, actual] = both(() => ({
+      sky: dailySky(date, 'Europe/Paris'),
+      sun: sunSignIngress(date, 'Europe/Paris'),
+      moon: moonSignChanges(date, 'Europe/Paris')
+    }));
+    same(actual, expected, date);
+  }
 });

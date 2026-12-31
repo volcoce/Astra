@@ -10,6 +10,7 @@ Usage: bash scripts/validate.sh [all|stage] [--with-deps]
   standards                 Repository policy and shell syntax
   dependencies              Install locked npm dependencies
   assets                    Build and verify both web bundles
+  preview-engine            Build the test-only Rust module for the web assets
   lint-css                  CSS lint and ownership
   engine                    Node tests, syntax, preset-data exclusion
   browser-install           Install pinned Python/browser dependencies
@@ -43,12 +44,12 @@ case "$stage" in
   all)
     git rev-parse HEAD
     git status --short
-    for part in standards dependencies assets lint-css engine; do
+    for part in standards dependencies assets rust-toolchain preview-engine lint-css engine; do
       bash scripts/validate.sh "$part"
     done
     bash scripts/validate.sh browser-install "${browser_flags[@]}"
     for part in smoke referential catalog responsive matrix visual \
-      rust-toolchain rust-format rust-lint rust-tests rust-wasm rust-parity \
+      rust-format rust-lint rust-tests rust-wasm rust-parity \
       android-sdk signing android-build android-evidence; do
       bash scripts/validate.sh "$part"
     done
@@ -64,6 +65,11 @@ case "$stage" in
     npm run bundle
     test -s app/src/main/assets/runtime.bundle.js
     test -s app/src/main/assets/astra.bundle.css
+    ;;
+  preview-engine)
+    bash scripts/validate.sh rust-wasm
+    cp rust/target/wasm32-unknown-unknown/release/astra_core.wasm app/src/main/assets/
+    test -s app/src/main/assets/astra_core.wasm
     ;;
   lint-css)
     npm run lint:css
@@ -158,7 +164,7 @@ case "$stage" in
     python3 scripts/check-android-test-results.py app/build/test-results/testDebugUnitTest
     python3 tests/test_apk_assets.py
     python3 scripts/check-apk-assets.py app/build/outputs/apk/debug/app-debug.apk \
-      app/runtime-assets.txt app/src/main/assets
+      app/runtime-assets.txt app/src/main/assets app/preview-runtime-assets.txt
     ;;
   *)
     usage >&2
