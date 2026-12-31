@@ -18,7 +18,7 @@ test('preview consumers restore the same build before testing or packaging', () 
   assert.ok(producer.includes('bash scripts/validate.sh assets'));
   assert.match(validation, /assets\)\s+npm run bundle/);
   assert.ok(producer.includes('sha256sum runtime.bundle.js astra.bundle.css astra_core.wasm'));
-  assert.ok(producer.includes('bash scripts/validate.sh preview-engine'));
+  assert.ok(producer.includes('bash scripts/validate.sh rust-assets'));
   assert.ok(producer.includes('steps.publish.outputs.artifact-id'));
   for (const [name, command] of [
     ['web-functional', 'bash scripts/validate.sh engine'],

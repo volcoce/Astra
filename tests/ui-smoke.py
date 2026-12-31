@@ -464,54 +464,65 @@ def engine_drawings(page):
 
 
 @scenario
-def rust_test_engine_is_opt_in_reversible_and_survives_a_restart(app):
+def rust_is_the_default_engine_and_the_former_one_stays_available(app):
     page = app()
     engine = lambda: page.evaluate('window.ASTRA_ENGINE.engineId()')
-    usual, before, data = engine(), engine_drawings(page), stored(page)
-    assert usual.startswith('astronomy-engine')
+    rust, before, data = engine(), engine_drawings(page), stored(page)
+    assert rust.startswith('astra-core')
     page.locator('#gear').click()
     option = page.locator('#engineOption')
     assert option.locator('[data-do="engine:0"]').get_attribute('aria-pressed') == 'true'
-    option.locator('[data-do="engine:1"]').click()
-    assert page.evaluate('document.activeElement.dataset.do') == 'engine:1'
     assert 'moins d’un millionième' in option.locator('[role=status]').inner_text()
     option.scroll_into_view_if_needed()
     page.screenshot(path=str(SHOTS / 'settings-rust-engine-393.png'))
+    option.locator('[data-do="engine:1"]').click()
+    assert page.evaluate('document.activeElement.dataset.do') == 'engine:1'
     page.keyboard.press('Escape')
-    assert engine() != usual and engine_drawings(page) == before
+    assert engine().startswith('astronomy-engine') and engine_drawings(page) == before
     page.reload()
     page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
-    assert engine() != usual and engine_drawings(page) == before and stored(page) == data
+    assert engine().startswith('astronomy-engine') and engine_drawings(page) == before and stored(page) == data
     page.locator('#gear').click()
     option.locator('[data-do="engine:0"]').click()
     page.reload()
     page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
-    assert engine() == usual
+    assert engine() == rust
 
 
 @scenario
-def broken_or_absent_rust_engine_leaves_the_usual_one_running(app):
-    for answer in ({'status': 404}, {'body': 'broken'}):
-        page = app()
+def missing_or_broken_rust_engine_leaves_the_former_one_running(app):
+    page = app()
+    engine = lambda: page.evaluate('window.ASTRA_ENGINE.engineId()')
+    for answer in ({'status': 404}, {'status': 403}, {'body': 'broken'}):
         page.route('**/astra_core.wasm', functools.partial(lambda reply, route: route.fulfill(**reply), answer))
-        page.evaluate("localStorage.setItem('astra-engine-test','rust')")
         page.reload()
         page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
-        assert page.evaluate('window.ASTRA_ENGINE.engineId()').startswith('astronomy-engine')
-        assert page.evaluate("localStorage.getItem('astra-engine-test')") is None
+        assert engine().startswith('astronomy-engine')
         page.locator('#gear').click()
-        page.locator('#engineOption [role=status]').wait_for()
-        assert not page.locator('[data-do="engine:1"]').count()
+        assert 'n’a pas pu être chargé' in page.locator('#engineOption [role=status]').inner_text()
+        assert not page.locator('[data-do^="engine:"]').count()
         page.unroute('**/astra_core.wasm')
+        # A temporary failure must not decide for the next start.
+        page.reload()
+        page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
+        assert engine().startswith('astra-core')
 
 
 @scenario
-def rust_option_is_hidden_when_the_module_is_not_packaged(app):
+def rust_failure_while_starting_falls_back_once(app):
     page = app()
-    page.route('**/astra_core.wasm', lambda route: route.fulfill(status=403))
+    page.add_init_script("""addEventListener('DOMContentLoaded', () => {
+      const engine = window.ASTRA_ENGINE, chart = engine.natalChart
+      engine.natalChart = (...args) => {
+        if (engine.engineId().startsWith('astra-core')) throw Error('Calcul Rust indisponible')
+        return chart(...args)
+      }
+    })""")
+    page.reload()
+    page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
+    assert page.evaluate('window.ASTRA_ENGINE.engineId()').startswith('astronomy-engine')
     page.locator('#gear').click()
-    page.wait_for_load_state('networkidle')
-    assert page.locator('#engineOption').inner_html() == ''
+    assert 'a échoué' in page.locator('#engineOption [role=status]').inner_text()
 
 
 @scenario

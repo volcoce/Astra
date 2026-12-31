@@ -23,7 +23,7 @@ jobs:
           bash scripts/validate.sh dependencies
           bash scripts/validate.sh assets
           bash scripts/validate.sh rust-toolchain
-          bash scripts/validate.sh preview-engine
+          bash scripts/validate.sh rust-assets
           cd app/src/main/assets
           mkdir -p "$RUNNER_TEMP/preview-assets"
           cp runtime.bundle.js astra.bundle.css astra_core.wasm "$RUNNER_TEMP/preview-assets/"

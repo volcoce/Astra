@@ -4,7 +4,7 @@
     try {
       window.startAstra(engine)
     } catch (error) {
-      // A failing test engine is dropped for good; the usual one starts instead.
+      // If Rust fails, the former engine starts instead for this session.
       if (window.ASTRA_ENGINE_OPTION?.abandon(engine, error)) return start()
       console.error(error)
       document.body.textContent = 'Démarrage impossible. Tes données restent sur cet appareil.'
