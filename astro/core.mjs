@@ -21,13 +21,6 @@ export const TARGETS = ASPECTS.flatMap(({angle}) => {
   return [direct, {angle: 360 - angle, aspect: angle}];
 }).sort((a, b) => a.angle - b.angle);
 
-export function lahiriApprox(date) {
-  // Polynomial interpolated against Swiss Ephemeris Lahiri at 1900, J2000, 2050.
-  // APPROXIMATE: not authoritative for a publishable sidereal ephemeris.
-  const years=(date.getTime()-Date.UTC(2000,0,1,12))/(365.2425*86400000);
-  return 23.857092353708822 + 0.0139690072*years + 3.58069391e-8*years*years;
-}
-export const zodiacLongitude=(tropical,date,mode)=>mod(tropical-(mode==='sidereal'?lahiriApprox(date):0));
 export const signNames=['Bélier','Taureau','Gémeaux','Cancer','Lion','Vierge','Balance','Scorpion','Sagittaire','Capricorne','Verseau','Poissons'];
 export const locationLabel=(lng)=>`${Math.floor(mod(lng)/30)}:${(mod(lng)%30).toFixed(2)}`;
 export function formatSign(lon) {const l=mod(lon);return `${(l%30).toFixed(1)}° ${signNames[Math.floor(l/30)]}`;}

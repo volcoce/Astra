@@ -48,21 +48,38 @@ The scalar WASM exports are additive to ABI version 1 and return NaN for unsuppo
 
 The planetary series and Pluto states in `analytical_tables.rs` are generated from the locked npm package by `node scripts/generate-ephemeris-tables.mjs`; `npm test` fails if they differ. WASM parity compares 4,097 instants across the whole domain, within 1e-7 degrees (hours for sidereal time).
 
+## Astrological rules
+
+`sky_rules` holds the rules that the application applies to positions. `aspects` and `houses` hold natal aspects and the equal and whole-sign divisions. The exports below are additive to ABI version 1 and return NaN for unsupported input.
+
+| Export | Result |
+| --- | --- |
+| `astra_is_retrograde(body, unix_ms)` | 1 when the longitude decreases over the two hours around the instant, otherwise 0. |
+| `astra_sign_of(longitude)` | Sign, 0 Aries to 11 Pisces. |
+| `astra_next_sign_change(body, zodiac, from_ms, until_ms)` | First millisecond in another sign, `until_ms` included. Positive infinity when there is none. |
+| `astra_find_exact_aspects(from_ms, until_ms)` | Number of aspects that become exact between two bodies, over at most 32 days. The list stays in the module until the next call. |
+| `astra_exact_aspect_value(index, field)` | One aspect of that list. Fields: 0 first body, 1 second body, 2 directed angle (0 to 300), 3 Unix milliseconds. |
+| `astra_closest_aspect(first, second, field)` | Aspect nearest to the angle between two longitudes. Fields: 0 aspect (0 conjunction to 4 opposition), 1 unrounded orb, 2 whether the first is ahead (1) or behind (0). |
+| `astra_nearest_exact_aspect(body, other, point, aspect, ahead, unix_ms)` | Nearest exact instant, within 15 days for the Moon and 60 days for other bodies. `other` 10 means the fixed longitude `point`. Positive infinity when there is none. |
+| `astra_in_house(longitude, cusp, next)` | 1 when the longitude is in the house. The start belongs to it, the end does not. |
+
+`tests/reference-rules.mjs` keeps the former JavaScript rules. Parity tests compare both over 1900–2100. One rule changed on purpose: the instant when the Sun enters a sign is now exact to the millisecond instead of about five seconds, like the Moon.
+
 ## Application engine
 
 `astro/ephemeris-provider.mjs` is the only application module that calls the Rust module. It supplies body longitudes, moon phase, lit fraction and quarters, rise, set and culmination, and Placidus houses with their angles to `astro/runtime.mjs`. Natal chart, daily sky, sign changes and aspects are built on them.
 
 - The page loads `astra_core.wasm` before the first screen, then checks ABI version 1, ephemeris version 1 and the required exports. If any step fails, the app shows its startup error with a retry button. Saved data is not touched.
 - An unsupported value throws. No other engine replaces it.
-- Still JavaScript: aspect selection, retrograde and sign-change rules, equal and whole-sign divisions, civil time.
+- Still JavaScript: civil time, the orb limits that decide what a screen shows, drawing geometry, and functions that no screen uses: `transitSnapshot`, `transitContactWindow`, `compositeMidpoints`, `secondaryProgressions` and the contact and station searches of `calculateMonth`.
 - `tests/reference-engine.mjs` keeps the former calculations as an independent reference for the parity tests. It is not bundled or packaged.
 
 Rollback: revert the change that removed the JavaScript engine. Calculated positions are not stored, so no migration is needed. Galaxy A15 measurements ([#54](https://github.com/volcoce/Astra/issues/54)) are still required before a release.
 
 ## Existing JavaScript API inventory
 
-- `astro/core.mjs`: `mod`, `signed`, `angularDistance`, `BODY_IDS`, `ASPECTS`, `TARGETS`, `lahiriApprox`, `zodiacLongitude`, `signNames`, `locationLabel`, `formatSign`, `wallFields`, `localToUtc`, `isoDay`, `validateProfile`.
-- `astro/runtime.mjs`: `BODIES`, `BODY_FR`, `TRANSIT_ORB_POLICY`, `automaticTransitOrb`, `tropicalLongitude`, `longitude`, `natalChart`, `transitSnapshot`, `moonPhase`, `moonIlluminatedFraction`, `nextMoonQuarter`, `moonQuarters`, `nextCrossing`, `nextCulmination`, `dailySky`, `sunSignIngress`, `moonSignChanges`, `upcomingMoonPhases`, `transitContactWindow`, `compositeMidpoints`, `secondaryProgressions`, `calculateMonth`. It also re-exports the presentation and domain functions described below.
+- `astro/core.mjs`: `mod`, `signed`, `angularDistance`, `BODY_IDS`, `ASPECTS`, `TARGETS`, `signNames`, `locationLabel`, `formatSign`, `wallFields`, `localToUtc`, `isoDay`, `validateProfile`.
+- `astro/runtime.mjs`: `BODIES`, `BODY_FR`, `TRANSIT_ORB_POLICY`, `automaticTransitOrb`, `tropicalLongitude`, `longitude`, `signIndex`, `nextSignChange`, `exactAspects`, `closestAspect`, `nearestExactAspect`, `natalChart`, `transitSnapshot`, `moonPhase`, `moonIlluminatedFraction`, `nextMoonQuarter`, `moonQuarters`, `nextCrossing`, `nextCulmination`, `dailySky`, `sunSignIngress`, `moonSignChanges`, `upcomingMoonPhases`, `transitContactWindow`, `compositeMidpoints`, `secondaryProgressions`, `calculateMonth`. It also re-exports the presentation and domain functions described below.
 - `astro/natal.mjs`: `houseOf`, `natalAspects`, `HOUSE_SYSTEMS`, `selectHouseSystem`.
 - `astro/chart-layout.mjs`: `MIN_LABEL_SPACING_DEGREES`, `layoutPlanetLabels`, `groupWheelPlanets`.
 - `astro/natal-learning.mjs`: `NATAL_ASPECT_FILTERS`, `describeNatalPillar`, `natalDistribution`, `natalDignities`, `formatSignExact`, `formatOrbExact`, `filterNatalAspects`, `describeNatalPlanet`, `describeNatalHouse`, `describeNatalAspect`.

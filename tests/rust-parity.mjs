@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import * as Astronomy from 'astronomy-engine';
-import { BODY_IDS, mod, signed, angularDistance, lahiriApprox, zodiacLongitude } from '../astro/core.mjs';
+import { BODY_IDS, mod, signed, angularDistance } from '../astro/core.mjs';
+import { lahiriApprox, zodiacLongitude, natalAspects, houseOf } from './reference-rules.mjs';
 import { dailySky, longitude, moonPhase, moonQuarters, moonSignChanges, natalChart, sunSignIngress, nextCrossing, nextCulmination, moonIlluminatedFraction, calculateMonth } from '../astro/runtime.mjs';
 import { activeProvider, loadEngine, useEngine } from '../astro/ephemeris-provider.mjs';
 import { referenceEngine, tropicalHouses } from './reference-engine.mjs';
 
-import { natalAspects, selectHouseSystem, houseOf } from '../astro/natal.mjs';
+import { selectHouseSystem, houseOf as applicationHouseOf } from '../astro/natal.mjs';
 
 const file = new URL('../rust/target/wasm32-unknown-unknown/release/astra_core.wasm', import.meta.url);
 const { instance } = await WebAssembly.instantiate(await readFile(file), {});
@@ -272,6 +273,75 @@ test('Quarters, lit fraction, rise, set and culmination match the JS reference',
   assert.ok(Number.isNaN(wasm.astra_next_moon_quarter(NaN, 1)));
   assert.ok(Number.isNaN(wasm.astra_moon_illuminated_fraction(Infinity)));
   console.log(`ASTRA event comparisons: ${JSON.stringify(seen)}; worst ${worst} ms, lit fraction ${worstLit}`);
+});
+
+
+test('Rust rules match the former JavaScript rules', async () => {
+  await loadEngine(await readFile(file));
+  const rust = activeProvider(), reference = referenceEngine;
+  useEngine(reference);
+  const HOUR = 3600000, DAY = 24 * HOUR;
+  const seen = { retrograde: 0, direct: 0, sign: 0, sameSign: 0, exact: 0, nearest: 0, none: 0, closest: 0, house: 0 };
+  let worst = 0;
+  // Crossings are bisected, so each engine may stop one step (10 ms) apart.
+  const instant = (actual, expected, label, limit = 11) => {
+    assert.equal(actual === null, expected === null, label);
+    if (!expected) return false;
+    const delta = Math.abs(actual - expected);
+    assert.ok(delta <= limit, `${label}: ${delta} ms`);
+    worst = Math.max(worst, delta);
+    return true;
+  };
+  const min = Date.UTC(1900, 0, 1), max = Date.UTC(2100, 11, 31);
+  for (let index = 0; index <= 400; index++) {
+    const date = new Date(Math.round(min + (max - min) * index / 400)), label = date.toISOString();
+    for (const body of BODY_IDS) {
+      const expected = reference.isRetrograde(body, date);
+      assert.equal(rust.isRetrograde(body, date), expected, `${body} ${label}`);
+      seen[expected ? 'retrograde' : 'direct']++;
+      for (const mode of ['tropical', 'sidereal']) {
+        const until = new Date(+date + (body === 'Moon' ? 1.5 : 9) * DAY);
+        const args = [body, date, until, mode];
+        seen[instant(rust.nextSignChange(...args), reference.nextSignChange(...args), `sign ${args}`, 1) ? 'sign' : 'sameSign']++;
+      }
+    }
+    const body = BODY_IDS[index % 10], other = index % 3 ? BODY_IDS[(index + 1 + index % 9) % 10] : index * 37 % 360;
+    if (body !== other) {
+      const point = typeof other === 'number' ? other : reference.longitude(other, date, 'tropical');
+      const aspect = reference.closestAspect(reference.longitude(body, date, 'tropical'), point);
+      const args = [body, other, aspect, date];
+      seen[instant(rust.nearestExactAspect(...args), reference.nearestExactAspect(...args), `nearest ${body} ${other} ${label}`) ? 'nearest' : 'none']++;
+    }
+  }
+  // Two years of days, including the 23 and 25 hour ones, spread over the domain.
+  for (let index = 0; index < 730; index++) {
+    const from = new Date(min + index * 100 * DAY), until = new Date(+from + (23 + index % 3) * HOUR);
+    const expected = reference.exactAspects(from, until), actual = rust.exactAspects(from, until);
+    const key = ({ a, b, angle }) => `${a} ${b} ${angle}`;
+    assert.deepEqual(actual.map(key), expected.map(key), from.toISOString());
+    for (const [i, aspect] of expected.entries()) instant(actual[i].at, aspect.at, `${key(aspect)} ${from.toISOString()}`);
+    seen.exact += expected.length;
+  }
+  for (const a of angles) for (const b of angles) {
+    assert.deepEqual(rust.closestAspect(a, b), reference.closestAspect(a, b), `${a} ${b}`);
+    for (const limit of [0, 1, 5]) assert.deepEqual(rust.natalAspect(a, b, limit), reference.natalAspect(a, b, limit));
+    const next = b + 1 + Math.abs(a) % 40;
+    for (const longitude of [a, b, next]) assert.equal(rust.inHouse(longitude, b, next), reference.inHouse(longitude, b, next), `${longitude} ${b} ${next}`);
+    seen.closest++;
+  }
+  for (const angle of angles) assert.equal(rust.signIndex(angle), reference.signIndex(angle));
+  for (let index = 0; index < 200; index++) {
+    const cusps = tropicalHouses(new Date(min + index * 365 * DAY), index % 131 - 65, index * 7 % 360 - 180, index % 24).cusps;
+    for (const longitude of [...cusps, ...cusps.map(c => c - 1e-9), ...angles.slice(0, 40)]) {
+      useEngine(rust);
+      const actual = applicationHouseOf(longitude, cusps);
+      useEngine(reference);
+      assert.equal(actual, houseOf(longitude, cusps), `${longitude} in ${cusps}`);
+      seen.house++;
+    }
+  }
+  for (const [name, total] of Object.entries(seen)) assert.ok(total > 20, `${name}: ${total}`);
+  console.log(`ASTRA rule comparisons: ${JSON.stringify(seen)}; worst ${worst} ms`);
 });
 
 

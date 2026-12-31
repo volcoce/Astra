@@ -17,7 +17,7 @@ let profile=savedProfile?{...savedProfile,city:savedProfile.place?.label||'Mon p
 let chart=E.natalChart(profile||EXAMPLE),roman='I II III IV V VI VII VIII IX X XI XII'.split(' ')
 const sig=E.signNames, zod=Array.from('♈♉♊♋♌♍♎♏♐♑♒♓'),glyphs=Array.from('☉☽☿♀♂♃♄♅♆♇'), planets=E.BODIES, titles=E.BODY_FR
 const paris=x=>E.isoDay(x,zone),dateOf=iso=>new Date(iso+'T12:00Z'),pad=n=>String(n).padStart(2,'0'), monthNames='janvier février mars avril mai juin juillet août septembre octobre novembre décembre'.split(' '), weekday='Dimanche Lundi Mardi Mercredi Jeudi Vendredi Samedi'.split(' '),inc=(x,n)=>new Date(+dateOf(x)+n*86400000).toISOString().slice(0,10),midnight=x=>E.localToUtc(x,'00:00',zone),hmf=new Intl.DateTimeFormat('fr-FR',{timeZone:zone,hour:'2-digit',minute:'2-digit'}),hm=x=>hmf.format(new Date(x)).replace(':',' h '),cap=x=>x[0].toUpperCase()+x.slice(1)
-const signAt=l=>sig[Math.floor(E.mod(l)/30)],pos=l=>signAt(l)+' '+Math.floor(l%30)+'°'+pad(Math.floor(l%1*60))+'′',dtf=x=>+x.slice(-2)+' '+monthNames[+x.slice(5,7)-1]
+const signAt=l=>sig[E.signIndex(l)],pos=l=>signAt(l)+' '+Math.floor(l%30)+'°'+pad(Math.floor(l%1*60))+'′',dtf=x=>+x.slice(-2)+' '+monthNames[+x.slice(5,7)-1]
 let day=paris(new Date()),dark=false,view='jour',choice=0,mode=0,full=true
 let cache=new Map()
 function memo(key,fn){if(!cache.has(key))cache.set(key,fn());return cache.get(key)}
@@ -30,13 +30,13 @@ function month(x){let first=x.slice(0,8)+'01';return memo('grid'+first,()=>{let 
 for(let {quarter,at} of E.moonQuarters(midnight(first),6)){let key=paris(at);if(key.slice(0,7)===x.slice(0,7))phases[key]=quarter}
 let start=inc(first,-prev)
 for(let j=0;j<rows*7;j++){
- let date=inc(start,j),outside=date.slice(0,7)!==first.slice(0,7),change=E.sunSignIngress(date,zone),k=Math.floor(E.dailySky(date,zone).sunLongitude/30)
+ let date=inc(start,j),outside=date.slice(0,7)!==first.slice(0,7),change=E.sunSignIngress(date,zone),k=E.signIndex(E.dailySky(date,zone).sunLongitude)
  if(!outside&&change)ingress={...change,date}
  entries.push({date,outside,k,change,phase:phases[date]})}
 return {entries,rows,ingress,phases,first,days}})}
 const paths={"\u2648": ["M854 0Q854 600 711.0 986.5Q568 1373 399 1373Q270 1373 253.0 1274.5Q236 1176 236 1142Q236 1014 320 886H186Q93 1018 93 1179Q93 1311 174.5 1404.5Q256 1498 402 1498Q774 1498 905 725Q913 676 918 636Q922 676 930 725Q1062 1498 1433 1498Q1580 1498 1661.0 1404.5Q1742 1311 1742 1179Q1742 1018 1649 886H1515Q1600 1014 1600 1143Q1600 1177 1583.0 1275.0Q1566 1373 1436 1373Q1268 1373 1125.0 986.5Q982 600 982 0Z", 1836], "\u2649": ["M917 860Q770 860 667.0 756.5Q564 653 564.0 506.0Q564 359 667.0 256.0Q770 153 917.0 153.0Q1064 153 1167.5 256.0Q1271 359 1271.0 506.0Q1271 653 1168.5 756.5Q1066 860 917 860ZM917 1010Q1048 1015 1124 1076Q1210 1142 1258.5 1232.0Q1307 1322 1387.5 1409.0Q1468 1496 1653 1496V1388Q1530 1388 1446.5 1232.0Q1363 1076 1232 968Q1211 949 1188 934Q1234 904 1277 863Q1423 714 1423 504Q1423 295 1275.5 147.5Q1128 0 917 0Q709 0 561.0 147.5Q413 295 413 504Q413 714 561 863Q602 905 650 935Q626 949 605 968Q476 1076 390.5 1232.0Q305 1388 183 1388V1496Q368 1496 461.0 1409.0Q554 1322 590.0 1232.0Q626 1142 711 1076Q788 1015 917 1010Z", 1836], "\u264a": ["M530 1276Q362 1298 192 1350V1498Q539 1408 919.0 1408.0Q1299 1408 1642 1498V1347Q1466 1300 1300 1276V222Q1466 199 1642 152V0Q1299 91 919.0 91.0Q539 91 192 0V148Q362 201 530 222ZM682 234Q798 247 915 247Q915 247 1148 234V1265Q1032 1252 915 1252Q915 1252 682 1265Z", 1836], "\u264b": ["M1251 241Q1345 241 1411.5 307.5Q1478 374 1478.0 469.0Q1478 564 1412.0 630.0Q1346 696 1251.0 696.0Q1156 696 1090.0 630.0Q1024 564 1024.0 469.0Q1024 374 1090.0 307.5Q1156 241 1251 241ZM1060 64Q748 66 566.0 86.0Q384 106 231 149V273Q484 189 666.0 178.0Q848 167 907 167Q1037 167 1029 193Q898 301 898 468Q898 615 1000.5 718.5Q1103 822 1250 822Q1399 822 1502.0 718.5Q1605 615 1605.0 468.0Q1605 321 1501 218Q1428 141 1305.0 103.0Q1182 65 1060 64ZM585 759Q679 759 745.5 825.0Q812 891 812.0 986.0Q812 1081 745.5 1147.0Q679 1213 585.0 1213.0Q491 1213 424.0 1147.0Q357 1081 357.0 986.0Q357 891 423.5 825.0Q490 759 585 759ZM775 1391Q1088 1389 1270.0 1368.5Q1452 1348 1605 1305V1182Q1352 1266 1171.0 1276.5Q990 1287 932 1287Q799 1287 807 1261Q938 1153 938 987Q938 839 835.5 735.5Q733 632 586 632Q437 632 334.0 735.5Q231 839 231 987Q231 1133 335 1236Q408 1313 530.5 1351.5Q653 1390 775 1391Z", 1836], "\u264c": ["M660 396Q735 425 760.0 481.5Q785 538 785 577Q785 612 771 647Q742 722 685.5 747.0Q629 772 590 772Q554 772 519 758Q444 728 419.5 672.5Q395 617 395 578Q395 543 409 507Q439 431 494.5 406.5Q550 382 589 382Q624 382 660 396ZM672 1134Q672 1295 783.5 1395.5Q895 1496 1075 1496Q1247 1496 1356.0 1385.5Q1465 1275 1465 1099Q1465 912 1320.0 661.0Q1175 410 1175 230Q1179 106 1313 103Q1384 103 1484 191L1549 119Q1422 0 1311 0Q1212 0 1140.0 60.5Q1068 121 1068 232Q1068 431 1211.5 671.5Q1355 912 1355 1106Q1355 1240 1273.0 1322.5Q1191 1405 1059 1405Q932 1405 857.0 1327.5Q782 1250 782 1121Q782 1061 805.0 988.5Q828 916 853 854Q890 756 894.5 692.0Q899 628 899 611Q899 524 867 456Q816 341 700 296Q644 274 588 274Q528 274 441.5 311.5Q355 349 308 469Q286 523 286 579Q286 639 313 699Q364 813 481 859Q536 880 591 880Q667 880 741 839Q749 839 749 852Q749 878 710.5 970.0Q672 1062 672 1134Z", 1836], "\u264d": ["M680 1496Q743 1496 802.5 1397.0Q862 1298 862 1170Q902 1289 1001.0 1392.5Q1100 1496 1175 1496Q1237 1496 1278.0 1412.5Q1319 1329 1319 1110V908Q1367 1033 1432.5 1092.5Q1498 1152 1566 1152Q1626 1152 1676.0 1036.0Q1726 920 1726 647Q1726 239 1345 -82Q1346 -176 1492 -369H1324Q1278 -328 1204 -167Q1037 -268 862 -275V-159Q1053 -131 1177 -44L1168 173V1028Q1168 1046 1168 1063Q1168 1344 1122 1345Q1064 1344 997.5 1235.5Q931 1127 868 927V0H717V922Q717 1243 701.5 1296.0Q686 1349 651 1349Q651 1349 650 1349Q650 1349 649 1349Q608 1349 518.5 1236.0Q429 1123 410 908V0H261V1089Q261 1279 109 1470H251Q369 1391 405 1215Q428 1308 519.5 1402.0Q611 1496 680 1496ZM1319 618V58Q1577 308 1601 646Q1601 839 1578.5 908.5Q1556 978 1528 978Q1528 978 1524 978Q1494 978 1422.5 875.0Q1351 772 1319 618Z", 1836], "\u264e": ["M171 259H1665V107H171ZM728 506H171V658H525Q458 762 458 893Q458 1078 586.5 1207.5Q715 1337 900 1337Q1086 1337 1215.5 1207.5Q1345 1078 1345 893Q1345 762 1277 658H1665V506H1072V658H1071Q1089 671 1106 688Q1192 773 1192 894Q1192 1016 1107.0 1101.0Q1022 1186 900.0 1186.0Q778 1186 693.0 1101.0Q608 1016 608 894Q608 773 693 688Q709 671 728 658Z", 1836], "\u264f": ["M1280 271Q1280 160 1331.5 97.5Q1383 35 1472 34H1561V152H1565L1768 -21L1565 -196L1561 -192V-74H1472Q1269 -74 1201 46Q1157 120 1149 238L1128 1028Q1128 1046 1128 1063Q1128 1344 1082 1345Q1024 1344 957.5 1235.5Q891 1127 828 927V0H677V922Q677 1243 661.5 1296.0Q646 1349 611 1349Q611 1349 610 1349Q610 1349 609 1349Q568 1349 478.5 1236.0Q389 1123 370 908V0H221V1089Q221 1279 69 1470H211Q329 1391 365 1215Q388 1308 479.5 1402.0Q571 1496 640 1496Q703 1496 762.5 1397.0Q822 1298 822 1170Q862 1289 961.0 1392.5Q1060 1496 1135 1496Q1197 1496 1238.0 1412.5Q1279 1329 1279 1110V908L1280 272Z", 1836], "\u2650": ["M1514 728V1236L809 531L1126 214L1018 106L701 423L277 -1L276 0L170 106L169 107L593 531L276 848L277 849L383 955L384 956L701 639L1406 1344H898V1496H1666V728Z", 1836], "\u2651": ["M851 1496Q958 1496 998.5 1063.0Q1039 630 1064 634Q1173 855 1368 855Q1489 855 1565.5 760.0Q1642 665 1642 562Q1642 417 1570.5 331.5Q1499 246 1357 246Q1202 246 1080 379Q1036 219 973.0 111.5Q910 4 772 0H604V118L758 119Q880 123 985 499Q935 515 903.0 909.5Q871 1304 813 1304Q777 1304 700.0 1070.5Q623 837 623 642Q623 627 623 613L465 611Q465 864 394.5 1112.0Q324 1360 192 1366V1463Q339 1463 419.5 1352.0Q500 1241 540 966Q586 1167 631 1255Q672 1346 733.0 1421.0Q794 1496 851 1496ZM1137 510Q1230 365 1360 365Q1521 365 1530 562Q1523 719 1364 738Q1212 738 1137 510Z", 1836], "\u2652": ["M176 413Q501 684 616 684Q661 684 674 644Q698 573 754.0 573.0Q810 573 896.0 644.0Q982 715 1038 715Q1092 715 1116 644Q1142 573 1199.0 573.0Q1256 573 1342 644Q1385 680 1426 680Q1550 680 1659 364L1565 313Q1502 498 1407 498Q1356 498 1296 445Q1210 369 1154.0 369.0Q1098 369 1073 444Q1045 522 986 522Q931 522 848 455Q761 384 706 384Q650 384 625 456Q601 526 547 526Q492 526 363.0 419.5Q234 313 229 313L176 411ZM176 884Q500 1153 616 1153Q660 1153 674 1114Q698 1044 754 1044Q809 1044 895 1114Q982 1186 1037.0 1186.0Q1092 1186 1115 1114Q1142 1044 1198 1044Q1255 1044 1341 1114Q1384 1149 1425 1149Q1550 1149 1659 834L1565 784Q1502 969 1407 969Q1356 969 1296 915Q1209 838 1154 838Q1098 838 1072 914Q1045 992 986 992Q931 992 847 924Q761 853 705 853Q650 853 625 925Q601 997 546.0 997.0Q491 997 362.5 890.5Q234 784 229 784L176 881Z", 1836], "\u2653": ["M1038 665 797 662Q765 324 487 3L322 0Q629 351 656 662H360V834H656Q628 1144 321 1496L487 1493Q765 1173 797 834H1039Q1070 1173 1349 1493L1514 1496Q1207 1144 1180 834H1475L1474 662H1178Q1207 351 1514 0L1348 3Q1069 324 1038 662Z", 1836], "\u2609": ["M1666 748Q1666 437 1447.0 218.5Q1228 0 917 0Q608 0 389.0 218.5Q170 437 170 748Q170 942 270.5 1122.5Q371 1303 551.0 1399.5Q731 1496 917 1496Q1106 1496 1286.0 1399.5Q1466 1303 1566.0 1123.5Q1666 944 1666 748ZM243 748Q243 468 440.0 271.5Q637 75 917.0 75.0Q1197 75 1394.0 271.5Q1591 468 1591 748Q1591 925 1501.0 1086.0Q1411 1247 1249.0 1334.0Q1087 1421 917.0 1421.0Q747 1421 585.0 1334.0Q423 1247 333.0 1086.0Q243 925 243 748ZM1105 748Q1105 670 1050.5 615.5Q996 561 918 561Q841 561 786.0 615.5Q731 670 731 748Q731 797 756.0 842.0Q781 887 826.0 911.0Q871 935 918.0 935.0Q965 935 1010.0 911.0Q1055 887 1080.0 842.0Q1105 797 1105 748Z", 1836], "\u263d": ["M894 1495Q1289 1495 1561 1118Q1667 945 1667 747Q1667 355 1271 98Q1092 0 916 0H867Q820 0 739 15V21Q1016 100 1141 277Q1296 479 1296 747Q1296 1147 962 1371Q826 1451 733 1467V1470Q733 1481 882 1495ZM922 1433V1430Q1379 1233 1379 741Q1379 339 1042 107L999 83V79H1005Q1091 79 1249 162Q1482 314 1564 558Q1593 651 1593 744V753Q1593 1070 1246 1331Q1083 1433 925 1433Z", 1836], "\u263f": ["M873 1110Q913 1084 949 1048Q1082 917 1082 728Q1082 540 950 416Q842 316 699 302V93L915 95V-5L695 -6L696 -208H567L566 -5H364V93H566L564 302Q417 315 308 416Q175 540 175 728Q175 917 308 1048Q344 1084 384 1110Q344 1135 308 1172Q175 1303 175 1491V1499H317V1489Q317 1359 408 1269Q493 1186 610 1179H648Q764 1186 849 1269Q940 1359 940 1489V1499H1082V1491Q1082 1303 949 1172Q913 1135 873 1110ZM648 1040H610Q493 1034 408 950Q317 861 317.0 731.0Q317 601 408.5 516.0Q500 431 630 431Q757 431 848.5 516.0Q940 601 940.0 731.0Q940 861 849 950Q764 1034 648 1040Z", 1257], "\u2640": ["M750 1319Q586 1319 470.5 1205.0Q355 1091 355 927Q355 764 470.5 656.0Q586 548 750 548Q911 548 1028.0 656.0Q1145 764 1145 927Q1145 1091 1028.0 1205.0Q911 1319 750 1319ZM344 532Q175 689 175 927Q175 1166 343.0 1332.0Q511 1498 750 1498Q986 1498 1155.5 1332.0Q1325 1166 1325.0 927.0Q1325 688 1156 532Q1020 406 840 388V124H1112V0H840V-257H660V0H388V124H660V389Q479 406 344 532Z", 1500], "\u2642": ["M737 918Q573 918 457.5 804.0Q342 690 342.0 526.0Q342 362 457.5 254.0Q573 146 737 146Q898 146 1015.0 254.0Q1132 362 1132.0 526.0Q1132 690 1015.0 804.0Q898 918 737 918ZM1149 135Q981 -29 737 -29Q502 -29 332.0 129.5Q162 288 162.0 526.0Q162 764 334.5 934.5Q507 1105 737 1096Q965 1088 1077 985L1438 1333H1067L1207 1475H1701V983L1558 840V1213L1200 865Q1312 719 1312 526Q1312 294 1149 135Z", 1836], "\u2643": ["M781 531V532Q903 532 988.0 617.5Q1073 703 1073.0 824.0Q1073 945 988.5 1030.5Q904 1116 781 1116Q660 1116 574.5 1030.5Q489 945 489 824V822H339Q339 1007 468.0 1137.0Q597 1267 781 1267Q968 1267 1097.0 1137.0Q1226 1007 1226 822Q1226 654 1117 531H1344V1496H1495V0H1344V380H339V531Z", 1836], "\u2644": ["M554 1165H448V1316H554V1496H706V1316H884V1165H706V778Q817 887 969 887Q1147 887 1266.5 758.0Q1386 629 1386 442Q1386 352 1316.0 237.5Q1246 123 1246 2V0H1095Q1095 132 1165.5 251.0Q1236 370 1236 442Q1236 565 1158.5 649.5Q1081 734 970 734Q860 734 783.0 649.0Q706 564 706 442V0H554Z", 1836], "\u2645": ["M782 262Q782 205 821.5 166.0Q861 127 917 127Q972 127 1011.5 166.0Q1051 205 1051 262Q1051 317 1012.0 356.5Q973 396 917.0 396.0Q861 396 821.5 356.5Q782 317 782 262ZM993 511Q1054 493 1102 445Q1178 369 1178.0 261.0Q1178 153 1102.0 76.5Q1026 0 917 0Q810 0 733.5 76.5Q657 153 657.0 261.0Q657 369 733 445Q780 494 842 511V907H554V470H248V621H403V1344H248V1496H554V1058H842V1496H993V1058H1281V1496H1586V1344H1433V621H1586V470H1281V907H993Z", 1836], "\u2646": ["M994 187V0H843V187H667V338H843V477Q678 499 556 621Q406 771 405 986V1070L261 928L260 1068L405 1221H557L701 1068V928L557 1070V986H559V984H557Q558 833 662 729Q740 650 843 630V1344L698 1203L697 1342L843 1496H994L1139 1342V1203L994 1344V631Q1095 651 1172 729Q1278 835 1278 985V986H1279V1075L1135 933L1134 1073L1279 1226H1431L1575 1073V933L1431 1075V986H1432V982Q1431 771 1281 621Q1159 500 994 477V338H1169V187Z", 1836], "\u2647": ["M500 1496H909Q1211 1496 1311 1288Q1343 1211 1343 1116Q1343 850 1092 758Q1033 741 979 741H637V146H1271L1279 138V8L1271 0H500L492 8V1487ZM637 1356V880H963Q1093 880 1165 1010Q1181 1036 1189 1116Q1189 1280 1027 1340Q990 1356 909 1356Z", 1836]};function glyph(x,y,name,size,c){let [d,w]=paths[name];let sc=size/2048;return g("Glyphe-"+name,path(d,c,I,0),'transform="translate('+(x-w*sc/2)+' '+y+') scale('+sc+' '+(-sc)+')"')}
 let lunar=false
-function lunaGrid(m){return memo('luna'+m.first,()=>m.entries.map(v=>({...v,k:Math.floor(E.dailySky(v.date,zone).moonLongitude/30),change:moonPassage(v.date)})))}
+function lunaGrid(m){return memo('luna'+m.first,()=>m.entries.map(v=>({...v,k:E.signIndex(E.dailySky(v.date,zone).moonLongitude),change:moonPassage(v.date)})))}
 const I='#32213A',P='#FFFAF0',R='#FF95A9',Y='#FFDC81',L='#CEB9E6'
 const times=['Aube','Midi','Soir','Nuit'],hues=['#ffad92','#80d6ee','#f48781','#705293']
 function mix(a,b,x){return '#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-x)+parseInt(b.slice(i,i+2),16)*x).toString(16).padStart(2,'0')).join('')}
@@ -315,10 +315,9 @@ function artwork(home=false){
  return home?btn('sky',artbox,'art',opened?'Replier le ciel':'Déployer le ciel','aria-expanded="'+opened+'"'):'<div class="art" aria-hidden="true">'+artbox+'</div>'
 }
 function nextSign(body,from){
- let sign=t=>Math.floor(E.mod(E.longitude(body,new Date(t)))/30),a=sign(+from)
- return memo('next'+body+day+a,()=>{let l=+from,r=l;do{l=r;r+=6*3600000}while(sign(r)===a)
-  while(r-l>1){let m=(l+r)/2;if(sign(m)===a)l=m;else r=m}
-  let at=new Date(r);return signAt(E.longitude(body,at))+' · '+dtf(paris(at))+' à '+lunarHour({at})})
+ // The Moon stays less than three days in a sign.
+ return memo('next'+body+day+signAt(E.longitude(body,from)),()=>{let at=E.nextSignChange(body,from,new Date(+from+3*86400000))
+  return signAt(E.longitude(body,at))+' · '+dtf(paris(at))+' à '+lunarHour({at})})
 }
 function arc(time,body='Moon'){
  const sun=body==='Sun'
@@ -358,44 +357,23 @@ function reading(p,v){
 }
 function dayAspects(date){
  return memo('asp'+date,()=>{
-  const from=+midnight(date),to=+midnight(inc(date,1)),out=[]
-  const gap=(a,b,angle,t)=>E.mod(E.longitude(a,new Date(t))-E.longitude(b,new Date(t))-angle+180)-180
-  const kinds=[[0,'☌','conjonction'],[60,'⚹','sextile'],[90,'□','carré'],[120,'△','trigone'],[180,'☍','opposition'],[240,'△','trigone'],[270,'□','carré'],[300,'⚹','sextile']]
-  const times=[];for(let t=from;t<to;t+=3600000)times.push(t);times.push(to)
-  const lon=planets.map(p=>times.map(t=>E.longitude(p,new Date(t))))
-  for(let i=0;i<planets.length;i++)for(let j=i+1;j<planets.length;j++)for(let [angle,symbol,name] of kinds){
-   for(let n=1;n<times.length;n++){
-    let x=E.mod(lon[i][n-1]-lon[j][n-1]-angle+180)-180,y=E.mod(lon[i][n]-lon[j][n]-angle+180)-180
-    if((x<0)===(y<0)||Math.abs(x-y)>180)continue
-    let l=times[n-1],r=times[n]
-    while(r-l>10){let mid=(l+r)/2;if((gap(planets[i],planets[j],angle,mid)<0)===(x<0))l=mid;else r=mid}
-    out.push({a:planets[i],b:planets[j],symbol,name,at:r})
-   }
-  }
-  return out.sort((p,q)=>p.at-q.at)
+  const kinds={0:['☌','conjonction'],60:['⚹','sextile'],90:['□','carré'],120:['△','trigone'],180:['☍','opposition'],240:['△','trigone'],270:['□','carré'],300:['⚹','sextile']}
+  return E.exactAspects(midnight(date),midnight(inc(date,1))).map(({a,b,angle,at})=>({a,b,symbol:kinds[angle][0],name:kinds[angle][1],at:+at}))
  })
 }
 const ASPECTS=[[0,'☌','conjonction','se mêle à'],[60,'⚹','sextile','trouve un appui dans'],[90,'□','carré','met sous tension'],[120,'△','trigone','s’accorde avec'],[180,'☍','opposition','fait face à']]
 const EXPLAIN={conjonction:'Les deux points sont au même endroit du zodiaque.',sextile:'Angle de 60° : une occasion qui demande un petit effort.','carré':'Angle de 90° : une tension qui pousse à agir.',trigone:'Angle de 120° : les énergies circulent facilement.',opposition:'Angle de 180° : deux besoins à équilibrer.'}
 const THEMES={Sun:'l’identité',Moon:'les émotions',Mercury:'la pensée',Venus:'l’affection',Mars:'l’élan',Jupiter:'l’expansion',Saturn:'le cadre',Uranus:'le changement',Neptune:'l’imaginaire',Pluto:'la transformation'}
-const wrap=x=>E.mod(x+180)-180,lonAt=(p,t)=>E.longitude(p,new Date(t))
+// The other end is a moving body or, for the natal chart, a fixed longitude.
 function measure(p,other,t){
- let d=wrap(lonAt(p,t)-other(t)),kind=ASPECTS.reduce((m,k)=>Math.abs(Math.abs(d)-k[0])<Math.abs(Math.abs(d)-m[0])?k:m)
- return {kind,orb:Math.abs(Math.abs(d)-kind[0]),side:d<0?-1:1}
-}
-function exactAt(p,other,m,t){
- let f=x=>wrap(lonAt(p,x)-other(x)-m.side*m.kind[0]),step=p==='Moon'?21600000:86400000,now=f(t)
- for(let n=1;n<=60;n++)for(let dir of [1,-1]){
-  let x=t+dir*n*step,y=t+dir*(n-1)*step,fx=f(x),fy=f(y)
-  if((fx<0)!==(fy<0)&&Math.abs(fx-fy)<180){let l=Math.min(x,y),r=Math.max(x,y),neg=f(l)<0;while(r-l>10){let c=(l+r)/2;if((f(c)<0)===neg)l=c;else r=c}return r}
- }
- return null
+ const at=new Date(t),aspect=E.closestAspect(E.longitude(p,at),typeof other==='number'?other:E.longitude(other,at))
+ return {...aspect,kind:ASPECTS[aspect.index]}
 }
 const natalPoints=()=>planets.filter(p=>!(profile?.unknown&&p==='Moon'))
-function skyActive(p,t){return planets.filter(q=>q!==p).map(q=>{let other=x=>lonAt(q,x);return {q,other,...measure(p,other,t)}}).filter(v=>v.orb<=3).sort((a,b)=>a.orb-b.orb)}
-function transits(p,t){return natalPoints().map(q=>{let other=()=>chart.positions[q];return {q,other,...measure(p,other,t)}}).filter(v=>v.orb<=1).sort((a,b)=>a.orb-b.orb)}
+function skyActive(p,t){return planets.filter(q=>q!==p).map(q=>({q,other:q,...measure(p,q,t)})).filter(v=>v.orb<=3).sort((a,b)=>a.orb-b.orb)}
+function transits(p,t){return natalPoints().map(q=>({q,other:chart.positions[q],...measure(p,chart.positions[q],t)})).filter(v=>v.orb<=1).sort((a,b)=>a.orb-b.orb)}
 function aspectCard(p,v,t,mine){
- let at=exactAt(p,v.other,v,t),later=measure(p,v.other,t+3600000).orb,min=Math.round(v.orb*60)
+ let at=E.nearestExactAspect(p,v.other,v,new Date(t)),later=measure(p,v.other,t+3600000).orb,min=Math.round(v.orb*60)
  let state=min<=1?'Aspect exact':later<v.orb?'Se rapproche de l’exactitude':'S’éloigne de l’exactitude'
  let when_=at?'Exact le '+dtf(paris(new Date(at)))+' à '+hm(new Date(at).toISOString()):'Exactitude hors des 60 jours'
  let house=mine&&!profile?.unknown?' · Maison '+roman[E.houseOf(chart.positions[v.q],chart.houses.cusps)-1]:''
@@ -466,7 +444,7 @@ function showNumbers(){
 function homeBody(){
  let t0=when(),m=signAt(E.longitude('Moon',t0)),ph=['Nouvelle lune','Premier croissant','Premier quartier','Gibbeuse croissante','Pleine lune','Gibbeuse décroissante','Dernier quartier','Dernier croissant'][Math.round(E.moonPhase(t0)/45)%8],ch=memo('ch'+day,()=>[moonPassage(day)].filter(Boolean))[0]
  let desc=ph+' · '+Math.round(100*E.moonIlluminatedFraction(t0))+' % éclairée'
- let events=dayAspects(day),mineCount=0,map=planets.map((k,i)=>{let l=E.longitude(k,t0),me=transits(k,+t0),all=[...me.map(v=>({me:1,s:v.kind[1],label:titles[k]+' '+v.kind[2]+' '+titles[v.q]+natalAdj(v.q)})),...events.filter(v=>v.a===k||v.b===k).map(v=>({s:v.symbol,label:titles[v.a]+' '+v.name+' '+titles[v.b]+' à '+hm(new Date(v.at).toISOString())}))];mineCount+=me.length;let dots=all.length?'<span class="aspDots">'+(all.length>3?all.slice(0,2):all).map(v=>'<i'+(v.me?' class="me"':'')+' role="img" aria-label="'+v.label+'" title="'+v.label+'">'+mark(v.s)+'</i>').join('')+(all.length>3?'<i class="more" role="img" aria-label="'+(all.length-2)+' autres aspects">+'+(all.length-2)+'</i>':'')+'</span>':'';return btn('ciel:'+i,dots+svg(o(18,18,16,tone(Math.floor(l/30)),I,1.5)+glyph(18,24,glyphs[i],20,I),'0 0 36 36')+titles[k]+'<small>'+signAt(l)+'</small>','astro')}).join('')
+ let events=dayAspects(day),mineCount=0,map=planets.map((k,i)=>{let l=E.longitude(k,t0),me=transits(k,+t0),all=[...me.map(v=>({me:1,s:v.kind[1],label:titles[k]+' '+v.kind[2]+' '+titles[v.q]+natalAdj(v.q)})),...events.filter(v=>v.a===k||v.b===k).map(v=>({s:v.symbol,label:titles[v.a]+' '+v.name+' '+titles[v.b]+' à '+hm(new Date(v.at).toISOString())}))];mineCount+=me.length;let dots=all.length?'<span class="aspDots">'+(all.length>3?all.slice(0,2):all).map(v=>'<i'+(v.me?' class="me"':'')+' role="img" aria-label="'+v.label+'" title="'+v.label+'">'+mark(v.s)+'</i>').join('')+(all.length>3?'<i class="more" role="img" aria-label="'+(all.length-2)+' autres aspects">+'+(all.length-2)+'</i>':'')+'</span>':'';return btn('ciel:'+i,dots+svg(o(18,18,16,tone(E.signIndex(l)),I,1.5)+glyph(18,24,glyphs[i],20,I),'0 0 36 36')+titles[k]+'<small>'+signAt(l)+'</small>','astro')}).join('')
  let e=entries[day],detail=e?.mood?choiceName(e)||moods[e.mood]:'Mon humeur'
  return artwork(true)+'<div class="skybox" aria-hidden="'+!opened+'"><div class="center"><h2>'+(day===nowDay()?'Le ciel maintenant':'Le ciel à midi')+'</h2><p class="evCount">'+(events.length?events.length+(events.length>1?' aspects exacts':' aspect exact'):'Aucun aspect exact')+(day===nowDay()?' aujourd’hui':' ce jour')+'</p><div class="skygrid">'+map+'</div><p class="legend"><span><i aria-hidden="true"></i>Ciel, exact ce jour</span><span><i class="me" aria-hidden="true"></i>'+(profile?'Pour moi':'Profil d’exemple')+' · '+mineCount+'</span></p></div></div><section class="sheet">'+btn('sky',dateName(day),'grip',(opened?'Replier':'Déployer')+' le ciel · '+dateName(day),'aria-expanded="'+opened+'"')+'<div class="center"><h1 class="jourTitle">'+'Lune en '+m+'</h1><p class="muted gap phase">'+desc+'</p></div>'+strip()+arc(t0)+'<div class="events">'+'Ensuite : '+nextSign('Moon',t0)+'</div>'+numberPanel()+'<div class="bar"><div class="between"><h2>'+detail+'</h2>'+btn('go:journal','Journal'+arrow(1),'action','Ouvrir mon journal')+'</div>'+faces()+'</div></section>'
 }
@@ -474,13 +452,10 @@ function homeBody(){
 
 function moonPassage(date){
  return memo('lunarEvent'+date,()=>{
-  const from=+midnight(date),to=+midnight(inc(date,1))
-  const at=t=>Math.floor(E.mod(E.longitude('Moon',new Date(t)))/30)
-  const a=at(from),b=at(to-1)
-  if(a===b)return null
-  let l=from,r=to-1
-  while(r-l>1){let mid=Math.floor((l+r)/2);if(at(mid)===a)l=mid;else r=mid}
-  return {at:new Date(r).toISOString(),fromIndex:a,toIndex:b,fromSign:sig[a],toSign:sig[b]}
+  const at=E.nextSignChange('Moon',midnight(date),new Date(+midnight(inc(date,1))-1))
+  if(!at)return null
+  const b=E.signIndex(E.longitude('Moon',at)),a=(b+11)%12
+  return {at:at.toISOString(),fromIndex:a,toIndex:b,fromSign:sig[a],toSign:sig[b]}
  })
 }
 function lunarHour(ch){
@@ -521,7 +496,7 @@ function calendar(){
  let instant=when(),active=signAt(E.longitude(body,instant)),next=changes.find(c=>paris(new Date(c.at))===day)||changes.find(c=>new Date(c.at)>when())||changes.at(-1)
  let ev=lunar?lunarSummary(day,instant):next?'Entrée en '+next.toSign+' · '+dtf(paris(new Date(next.at))).split(' ')[0]+' '+['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'][+day.slice(5,7)-1]+' à '+hm(next.at):active
  let phaseName=q=>['Nouvelle lune','Premier quartier','Pleine lune','Dernier quartier'][q]
- let details=[],cut=+midnight(data.first),end=+midnight(inc(data.first,data.days)),from=cut,sign=Math.floor(E.longitude(body,new Date(cut))/30)
+ let details=[],cut=+midnight(data.first),end=+midnight(inc(data.first,data.days)),from=cut,sign=E.signIndex(E.longitude(body,new Date(cut)))
  for(let change of [...changes,{at:end}]){let to=+new Date(change.at);details.push(sig[sign]+' '+Math.round(100*(to-from)/(end-cut))+' %');sign=change.toIndex;from=to}
  function cutoff(ev){
   const local=hmParts.formatToParts(new Date(ev.at)),num=name=>+local.find(v=>v.type===name).value
@@ -548,7 +523,7 @@ function calendar(){
   return '<div class="band" aria-hidden="true">'+fill+signs+'</div>'
  }
  function cell(c){
-  let d=c.date,e=entries[d],v=e?.mood,ph=phaseName(c.phase),k=lunar?(d===nowDay()?Math.floor(E.mod(E.longitude('Moon',new Date()))/30):c.k):(c.change?.toIndex??c.k)
+  let d=c.date,e=entries[d],v=e?.mood,ph=phaseName(c.phase),k=lunar?(d===nowDay()?E.signIndex(E.longitude('Moon',new Date())):c.k):(c.change?.toIndex??c.k)
   let marker=ph?svg(o(7,7,5.7,c.phase===2?Y:I,I,1.45)+(c.phase===1||c.phase===3?path('M7 1.8A5.2 5.2 0 0 '+(c.phase===1?1:0)+' 7 12.2Z',Y,I,0):''),'0 0 14 14','class="phaseSpot"'):''
   let line='<b>'+(+d.slice(-2))+'</b>'+marker
   return btn('day:'+d,line+(v?face(v,e.shade):'')+(e?.note?'<i class="dot"></i>':''),[d===day?'pick':'',d===nowDay()?'today':'',c.outside?'outside':'',marker?'marked':''].join(' '),[dateName(d),lunar?(d===nowDay()?'Maintenant':'À midi')+' en '+sig[k]:'',c.change?c.change.fromSign+' vers '+c.change.toSign+' à '+(lunar?lunarHour(c.change):hm(c.change.at)):lunar?'':sig[k],v?expressionLabel(e):'',ph,e?.note?'Note':''].filter(Boolean).join(' · '),press(d===day))
@@ -650,7 +625,7 @@ function journal(){
 }
 function trio(){
  return '<div class="trio" role="group" aria-label="Repères du thème natal">'+[chart.positions.Sun,chart.positions.Moon,chart.houses.ascendant].map((lon,i)=>{
- let k=Math.floor(E.mod(lon)/30),name=['Soleil','Lune','Ascendant'][i],value=sig[k],col=(dark?['#ffd575','#d6b694','#c6daff','#adcaed']:['#df9f08','#876346','#8275a8','#5085ad'])[k%4]
+ let k=E.signIndex(lon),name=['Soleil','Lune','Ascendant'][i],value=sig[k],col=(dark?['#ffd575','#d6b694','#c6daff','#adcaed']:['#df9f08','#876346','#8275a8','#5085ad'])[k%4]
  return btn('trio:'+i,'<span>'+name+'</span> '+svg(glyph(20,29,zod[k],33,'currentColor')+path('M4 35H36','none',col,3),'0 0 40 39','width="39" height="38"')+'<b>'+value+'</b>','','','aria-pressed="'+(i===2?mode===1&&choice===0:mode===0&&planets[choice]===['Sun','Moon'][i])+'"')
  }).join('')+'</div>'
 }
@@ -660,7 +635,7 @@ function selectionBar(title,sub){
 function balance(){
  const names=['Feu','Terre','Air','Eau'],cols=['#f6a28d','#b1e6af','#f8df7c','#a9bfe8'],mods=['Cardinal','Fixe','Mutable']
  const art=['M24 4C27 14 39 19 37 31C36 40 30 44 23 44C15 44 10 38 11 30C12 23 17 21 18 15C22 18 22 22 23 25C28 19 26 11 24 4Z','M3 42L18 14L26 28L32 20L45 42Z','M6 18H29C39 18 38 6 30 8M6 26H38C47 26 45 40 35 37M6 34H20C27 34 27 44 20 42','M24 4C30 15 38 22 38 31C38 39 32 44 24 44C16 44 10 39 10 31C10 22 18 15 24 4Z']
- let list=planets.map((p,i)=>{let k=Math.floor(E.mod(chart.positions[p])/30);return {p,i,k,el:k%4,m:k%3}})
+ let list=planets.map((p,i)=>{let k=E.signIndex(chart.positions[p]);return {p,i,k,el:k%4,m:k%3}})
  let head=names.map((n,e)=>'<div class="elh" style="--c:'+cols[e]+'">'+svg(path(art[e],e===2?'none':cols[e],I,2.6),'0 0 48 48','width="40" height="40"')+'<b>'+n+'</b><small>'+Math.round(list.filter(v=>v.el===e).length*100/list.length)+' %</small></div>').join('')
  let rows=mods.map((n,m)=>{let row=list.filter(v=>v.m===m);return '<div class="modh"><b>'+n+'</b><small>'+row.length+'</small></div>'+names.map((q,e)=>'<div class="cellb" style="--c:'+cols[e]+'">'+row.filter(v=>v.el===e).map(v=>btn('astre:'+v.i,glyphs[v.i]+'\uFE0E'+rxInline(v.p),'token',titles[v.p]+(chart.retrogrades[v.p]?' rétrograde':'')+' · '+sig[v.k]+' · '+q+' · '+n)).join('')+'</div>').join('')}).join('')
  return '<h2 class="sep">Éléments et modalités</h2><div class="balance"><div></div>'+head+rows+'</div><p class="muted gap">'+list.length+' astres · Sans pondération</p>'
