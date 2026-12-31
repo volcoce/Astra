@@ -1,22 +1,22 @@
 /**
- * Test-only engine choice. The module is packaged in preview builds only, so
- * the option does not appear when the file is absent. The choice stays on this
- * device, outside the user's data and backups.
+ * Rust is the default engine. The former JavaScript engine stays available
+ * during the transition: as a choice kept on this device, outside the user's
+ * data and backups, and for the current session when Rust fails.
  */
 const KEY = 'astra-engine-test', FILE = 'astra_core.wasm'
 let loading, failure = ''
 
-/** Part of erasing every setting from this device. */
-export const forgetEngine = () => remember('javascript')
+/** Part of erasing every setting from this device: back to the default engine. */
+export const forgetEngine = () => remember('rust')
 
 const remember = name => {
   try {
-    if (name === 'rust') localStorage.setItem(KEY, name)
+    if (name === 'javascript') localStorage.setItem(KEY, name)
     else localStorage.removeItem(KEY)
   } catch { /* The choice then lasts until the app closes. */ }
 }
-const remembered = () => {
-  try { return localStorage.getItem(KEY) === 'rust' } catch { return false }
+const choseJavaScript = () => {
+  try { return localStorage.getItem(KEY) === 'javascript' } catch { return false }
 }
 
 function load(E) {
@@ -34,35 +34,33 @@ async function activate(E) {
   E.selectEngine('rust')
 }
 
-/** Return to the usual engine, for good, and keep the reason for settings. */
+/** Use the former engine until the app restarts, and keep the reason for settings. */
 export function abandonRust(E, error) {
   if (!usingRust(E)) return false
   console.error(error)
-  failure = 'Le moteur Rust a échoué. Le moteur habituel est de nouveau utilisé.'
+  failure = 'Le moteur Rust a échoué. L’ancien moteur le remplace jusqu’au prochain démarrage.'
   E.selectEngine('javascript')
-  remember('javascript')
   return true
 }
 
 export const usingRust = E => E.engineId() !== 'astronomy-engine@2.1.19'
 
-/** Promise only when a saved test choice needs loading; otherwise start now. */
+/** Load Rust before the first screen. Null when the former engine was chosen. */
 export function restoreEngine(E) {
-  if (!remembered()) return null
+  if (choseJavaScript()) return null
   return activate(E).catch(error => {
     console.error(error)
-    remember('javascript')
-    failure = 'Le moteur Rust n’a pas pu être chargé. Le moteur habituel est utilisé.'
+    failure = 'Le moteur Rust n’a pas pu être chargé. L’ancien moteur le remplace.'
   })
 }
 
-/** Append the option to the open settings once the module is known to exist. */
+/** Append the engine choice to the open settings. Without a usable module, say so instead. */
 export async function showEngineOption({E, dialog, seg, dates, refresh}) {
   const anchor = dialog.querySelector('#engineOption')
   let available = false
   try { available = await load(E) } catch (error) {
     console.error(error)
-    failure = 'Le moteur Rust ne peut pas fonctionner sur cet appareil.'
+    failure ||= 'Le moteur Rust ne peut pas fonctionner sur cet appareil.'
   }
   if (!anchor?.isConnected || (!available && !failure)) return
   const render = () => {
@@ -70,17 +68,17 @@ export async function showEngineOption({E, dialog, seg, dates, refresh}) {
     let note = failure
     if (rust) {
       const gap = E.compareEngines(dates())
-      note = gap < 1e-6 ? 'Rust calcule les positions et les maisons. Écart avec le moteur habituel : moins d’un millionième de degré.'
-        : 'Écart avec le moteur habituel : ' + gap.toFixed(6).replace('.', ',') + '°. Signale cette valeur.'
+      note = gap < 1e-6 ? 'Rust calcule le ciel. Écart avec l’ancien moteur : moins d’un millionième de degré.'
+        : 'Écart avec l’ancien moteur : ' + gap.toFixed(6).replace('.', ',') + '°. Signale cette valeur.'
     }
-    anchor.innerHTML = '<h3 class="sep">Moteur de calcul · test</h3>' + (available ? seg('engine', ['Habituel', 'Rust'], +rust) : '')
-      + '<p class="muted" role="status">' + (note || 'Compare le nouveau moteur Rust au moteur habituel. Tes données ne changent pas.') + '</p>'
+    anchor.innerHTML = '<h3 class="sep">Moteur de calcul</h3>' + (available ? seg('engine', ['Rust', 'Ancien'], +!rust) : '')
+      + '<p class="muted" role="status">' + (note || 'L’ancien moteur reste disponible pendant la transition. Tes données ne changent pas.') + '</p>'
   }
   anchor.onclick = event => {
     const button = event.target.closest('[data-do^="engine:"]')
     if (!button) return
     event.stopPropagation()
-    const name = button.dataset.do === 'engine:1' ? 'rust' : 'javascript'
+    const name = button.dataset.do === 'engine:0' ? 'rust' : 'javascript'
     failure = ''
     try {
       E.selectEngine(name)

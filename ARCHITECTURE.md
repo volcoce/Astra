@@ -13,17 +13,17 @@ Android WebView / browser
 Rust core (rust/astra-core/)
   -> pure geometry and compatibility calculations
   -> native tests and WebAssembly parity tests
-  -> optional test engine in preview builds, off by default
-  -> NOT packaged in release builds
+  -> default engine in every build
+  -> JavaScript engine kept as a temporary fallback
 ```
 
-ASTRA currently distributes an Android WebView shell and a browser UI. The app calculates in JavaScript unless someone selects the Rust test engine in a preview build. [The ephemeris provider](astro/ephemeris-provider.mjs) is the only place where that choice is made; see [the test engine contract](docs/rust-core-contract.md#test-engine-in-preview-builds). Migration to Rust is **incremental and test-first**; the presence of a Rust module does not mean the application uses it.
+ASTRA currently distributes an Android WebView shell and a browser UI. The app calculates positions, houses and sky events in Rust. The former JavaScript engine is a temporary fallback and settings choice. [The ephemeris provider](astro/ephemeris-provider.mjs) is the only place where that choice is made; see [the engine contract](docs/rust-core-contract.md#default-engine-and-fallback). Migration to Rust is **incremental and test-first**; aspects, houses other than Placidus and sign rules are still JavaScript.
 
 ## Module ownership
 
 | Path | Responsibility | Boundaries |
 | --- | --- | --- |
-| `astro/` | Active JavaScript astronomy engine, natal chart calculations, runtime adapters | No UI composition or user secrets. |
+| `astro/` | Engine provider, former JavaScript engine, natal chart calculations, runtime adapters | No UI composition or user secrets. |
 | `rust/astra-core/` | Pure typed Rust math, house geometry, aspects and experimental WASM ABI | No Android, WebView, network, persistent storage or UI dependencies. |
 | `app/src/main/assets/` | Web UI, styles, presentation and application interaction | Preserve model/geometry precision and accessibility; do not duplicate astronomical formulas. |
 | `app/src/main/java/` | Android platform shell and WebView integration | Keep platform and lifecycle code separate from astronomical math. |

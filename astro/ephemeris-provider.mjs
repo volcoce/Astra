@@ -1,7 +1,8 @@
 /**
  * The single boundary between the application and its numerical engine.
- * JavaScript is the default. Rust is an explicit test choice: an unsupported
- * value throws and never falls back to the other engine for one calculation.
+ * The interface selects Rust at startup; JavaScript is active until then, and
+ * whenever Rust was not selected. An unsupported Rust value throws and never
+ * falls back to the other engine for one calculation.
  */
 import * as Astronomy from 'astronomy-engine';
 import {BODY_IDS, angularDistance} from './core.mjs';
@@ -74,7 +75,7 @@ export function createRustProvider(exports) {
   });
 }
 
-/** Compile and check the test engine without selecting it. */
+/** Compile and check the Rust engine without selecting it. */
 export async function loadRustEngine(bytes) {
   const {instance}=await WebAssembly.instantiate(bytes,{});
   rust=createRustProvider(instance.exports);

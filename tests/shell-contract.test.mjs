@@ -52,8 +52,7 @@ test('the page loads only the compiled style, engine and shell', () => {
 })
 
 test('retired shell assets cannot return to the package folder', () => {
-  const allowed = [...read('app/runtime-assets.txt').trim().split(/\r?\n/),
-    ...read('app/preview-runtime-assets.txt').trim().split(/\r?\n/), 'manifest.webmanifest'].sort()
+  const allowed = [...read('app/runtime-assets.txt').trim().split(/\r?\n/), 'manifest.webmanifest'].sort()
   for (const name of readdirSync(new URL('../app/src/main/assets/', import.meta.url)))
     assert.ok(allowed.includes(name), 'Unexpected asset: ' + name)
 })

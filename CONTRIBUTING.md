@@ -64,7 +64,7 @@ Preserve the `astra-public-v1` data format, offline behavior, birth-time uncerta
 
 ### Android preview checks
 
-The [preview workflow](.github/workflows/android.yml) builds JavaScript, CSS and the Rust test engine once in `assets`. The `web` and `android` jobs run in parallel. Both use the [same restore action](.github/actions/restore-web-assets/action.yml) to download the exact artifact ID from that build and check all three SHA-256 sums before use. To change the bundle handoff, update both the producer and the restore action.
+The [preview workflow](.github/workflows/android.yml) builds JavaScript, CSS and the Rust engine once in `assets`. The `web` and `android` jobs run in parallel. Both use the [same restore action](.github/actions/restore-web-assets/action.yml) to download the exact artifact ID from that build and check all three SHA-256 sums before use. To change the bundle handoff, update both the producer and the restore action.
 
 The `debug` check requires all three jobs to succeed. An APK can be available while the web checks are still running or after a web failure. Use the [preview download instructions](README.md#android-preview) only after the workflow succeeds. To investigate a failure, start with the failed job and its reports. Rerun the whole workflow if the shared asset archive has expired.
 
