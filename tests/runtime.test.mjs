@@ -1,8 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import './engine.mjs';
-import {BODY_FR,natalChart,transitSnapshot,calculateMonth,moonPhase,automaticTransitOrb,upcomingMoonPhases,transitContactWindow,secondaryProgressions,compositeMidpoints,dailySky,sunSignIngress,moonSignChanges,longitude,tropicalLongitude} from '../astro/runtime.mjs';
+import {BODY_FR,natalChart,moonPhase,upcomingMoonPhases,dailySky,sunSignIngress,moonSignChanges,longitude,tropicalLongitude} from '../astro/runtime.mjs';
 import {isoDay} from '../astro/core.mjs';
 const p={date:'1994-05-12',time:'18:40',timezone:'Europe/Paris',latitude:48.85,longitude:2.35,fold:null};
+const november=Array.from({length:30},(_,i)=>`2026-11-${String(i+1).padStart(2,'0')}`);
 test('dynamic natal uses input rather than static ephemeris',()=>{const a=natalChart(p,'tropical');const b=natalChart({...p,date:'1985-05-12'},'tropical');assert.notEqual(a.positions.Moon,b.positions.Moon);assert.equal(Object.keys(a.positions).length,10);assert.equal(a.houses.system,'Placidus');assert.equal(a.houses.cusps.length,12);});
 test('lunar phase is calculated at runtime',()=>assert.ok(moonPhase(new Date('2026-11-19T12:00:00Z'))>=0));
 
@@ -27,19 +28,15 @@ test('daily sky uses real local noon, both zodiac modes and no natal-data depend
   assert.throws(()=>dailySky('2026-11-20','Europe/Paris','not-a-zodiac'));
 });
 
-test('dynamic month for user date, both zodiac modes',()=>{const t=calculateMonth(p,2026,11,'tropical','auto');const s=calculateMonth(p,2026,11,'sidereal','auto');assert.equal(Object.keys(t.days).length,30);assert.equal(Object.keys(s.days).length,30);assert.ok(t.phases>=4);assert.ok(t.days['2026-11-19'].active.length>=0);assert.notEqual(t.chart.positions.Sun,s.chart.positions.Sun);});
-
 test('solar ingress is timed astronomically on the actual local day, even when noon differs',()=>{
-  const month=calculateMonth(p,2026,11,'tropical');
-  const entries=Object.entries(month.days).filter(([,value])=>value.sunIngress);
+  const entries=november.map(day=>[day,sunSignIngress(day,'Europe/Paris','tropical')]).filter(([,change])=>change);
   assert.equal(entries.length,1);
-  const [day,record]=entries[0],change=record.sunIngress;
+  const [day,change]=entries[0];
   assert.equal(change.fromIndex,7); // Scorpion
   assert.equal(change.toIndex,8);   // Sagittaire
   assert.equal(change.fromSign,'Scorpion');
   assert.equal(change.toSign,'Sagittaire');
   assert.equal(change.mode,'tropical');
-  assert.deepEqual(change,sunSignIngress(day,'Europe/Paris','tropical'));
   const instant=new Date(change.at),before=new Date(instant.getTime()-60000);
   const after=new Date(instant.getTime()+60000);
   assert.equal(Math.floor(longitude('Sun',before,'tropical')/30),7);
@@ -49,25 +46,6 @@ test('solar ingress is timed astronomically on the actual local day, even when n
   assert.equal(sunSignIngress('2026-03-29','Europe/Paris','tropical'),null);
   assert.throws(()=>sunSignIngress('2026/11/22','Europe/Paris','tropical'));
   assert.throws(()=>sunSignIngress(day,'Europe/Paris','unsupported'));
-});
-
-test('automatic transit orbs depend on body and aspect',()=>{
-  assert.equal(automaticTransitOrb('Moon',0),1);
-  assert.equal(automaticTransitOrb('Saturn',90),1.8);
-  assert.equal(automaticTransitOrb('Mercury',60),1.05);
-  assert.notEqual(automaticTransitOrb('Moon',0),automaticTransitOrb('Saturn',0));
-  assert.throws(()=>automaticTransitOrb('Invalid',90));
-});
-test('the dynamically evaluated active contacts carry their automatic thresholds',()=>{
-  const month=calculateMonth(p,2026,11,'tropical');
-  assert.equal(month.orb,'auto');
-  const active=Object.values(month.days).flatMap(d=>d.active);
-  assert.ok(active.length>0);
-  for(const event of active){
-    assert.equal(event.orb,automaticTransitOrb(event.body,event.angle));
-    assert.ok(event.delta<=event.orb);
-  }
-  assert.ok(month.exact>0,'exact transit timings remain independently computed');
 });
 
 test('sidereal natal houses use shifted cusps and keep their geometry',()=>{
@@ -98,41 +76,12 @@ test('date-only birth uses local noon without inventing houses or lunar aspects'
   const s=natalChart(pUnknown,'sidereal');
   assert.equal(s.houses,null);
 });
-test('unknown birth time never creates fake exact personal transits',()=>{
-  const pUnknown={...p,time:null,timeKnown:false};
-  const m=calculateMonth(pUnknown,2026,11,'tropical','auto');
-  assert.equal(m.approximateNatal,true);
-  assert.equal(m.exact,0);
-  assert.ok(m.phases>=4);
-  assert.ok(Object.values(m.days).every(d=>d.active.every(a=>a.natal!=='Moon'&&a.approximateNatal)));
-  assert.ok(Object.values(m.days).every(d=>d.exact.length===0));
-});
 
-test('a real transit instant changes positions; view settings never change ecliptic longitudes',()=>{
-  const date='2026-11-20T12:00:00.000Z';
-  const first=transitSnapshot(p,date,'tropical','placidus');
-  const second=transitSnapshot(p,'2026-11-21T12:00:00.000Z','tropical','whole');
-  assert.equal(first.at,date);
-  assert.equal(first.mode,'tropical');
-  assert.equal(Object.keys(first.positions).length,10);
-  assert.notEqual(first.positions.Moon,second.positions.Moon);
-  assert.equal(first.positions.Sun,transitSnapshot(p,date,'tropical','equal').positions.Sun);
-  assert.equal(first.chart.positions.Sun,transitSnapshot(p,date,'tropical','whole').chart.positions.Sun);
-  assert.equal(second.chart.houses.system,'Signes entiers');
-  assert.ok(first.contacts.every(c=>c.delta<=c.orb && c.delta>=0));
-  assert.throws(()=>transitSnapshot(p,'invalid'));
-});
 test('sidereal Whole Sign houses start at a sign boundary after ayanamsa shift',()=>{
   const t=natalChart(p,'tropical','whole'),s=natalChart(p,'sidereal','whole');
   assert.equal(s.houses.cusps[0]%30,0);
   assert.equal(t.houses.cusps[0]%30,0);
   assert.ok(s.houses.approximateSidereal);
-});
-test('unknown birth hour removes uncertain natal Moon contacts from double wheel',()=>{
-  const t=transitSnapshot({...p,time:null,timeKnown:false},'2026-11-20T12:00:00Z');
-  assert.equal(t.chart.houses,null);
-  assert.ok(t.contacts.every(c=>c.natal!=='Moon'));
-  assert.equal(t.approximateNatal,true);
 });
 
 test('four exact upcoming lunar quarters have ordered instants and correct local dates',()=>{
@@ -145,59 +94,6 @@ test('four exact upcoming lunar quarters have ordered instants and correct local
   }
   assert.deepEqual(a.map(x=>x.quarter).sort(),[0,1,2,3]);
   assert.throws(()=>upcomingMoonPhases('invalid'));
-});
-
-test('transit applying/separating labels follow local angular change',()=>{
-  const snap=transitSnapshot(p,'2026-11-20T12:00:00Z');
-  for(const contact of snap.contacts){
-    assert.ok(['applying','separating','exact','stable'].includes(contact.trend));
-    assert.ok(contact.delta<=contact.orb);
-  }
-});
-
-test('automatic-orb boundaries include the selected contact instant',()=>{
-  // At the birth instant the transiting Moon is necessarily conjunct
-  // its own natal position: deterministic and fast for regression tests.
-  const snap=transitSnapshot(p,natalChart(p).birth);
-  const candidate=snap.contacts.find(c=>c.body==='Moon'&&c.natal==='Moon'&&c.angle===0);
-  assert.ok(candidate);
-  const w=transitContactWindow(p,snap.at,candidate.body,candidate.natal,candidate.angle);
-  assert.ok(w.start&&w.end,'Fast-planet contact has finite entry/exit');
-  assert.ok(new Date(w.start).getTime()<=new Date(snap.at).getTime());
-  assert.ok(new Date(w.end).getTime()>=new Date(snap.at).getTime());
-  assert.ok(new Date(w.start)<new Date(w.end));
-  assert.throws(()=>transitContactWindow(p,snap.at,'Invalid',candidate.natal,candidate.angle));
-});
-
-test('progressed positions follow day-for-year without inventing houses',()=>{
-  const target='2026-11-20T12:00:00Z';
-  const p1=secondaryProgressions(p,target);
-  assert.equal(Object.keys(p1.positions).length,10);
-  assert.equal(p1.moonUncertain,false);
-  const progressed=new Date(p1.progressedAt);
-  const birth=new Date(natalChart(p).birth);
-  const ageDays=(new Date(target).getTime()-birth.getTime())/86400000;
-  assert.ok(Math.abs((progressed.getTime()-birth.getTime())/86400000-ageDays/365.2422)<1e-8);
-  const p2=secondaryProgressions({...p,timeKnown:false,time:null},target);
-  assert.equal(p2.positions.Moon,undefined);
-  assert.equal(p2.moonUncertain,true);
-  assert.throws(()=>secondaryProgressions(p,'1980-01-01T12:00:00Z'));
-});
-
-test('composite midpoints use shortest zodiacal arc and exclude uncertain Moon',()=>{
-  const other={...p,date:'1996-07-19',time:'06:30'};
-  const composite=compositeMidpoints(p,other,'tropical');
-  const first=natalChart(p),second=natalChart(other);
-  const angular=x=>((x%360)+360)%360;
-  const signed=x=>angular(x+180)-180;
-  const expected=angular(first.positions.Sun+signed(second.positions.Sun-first.positions.Sun)/2);
-  assert.ok(Math.abs(composite.positions.Sun-expected)<1e-9);
-  assert.equal(composite.houses,null);
-  assert.equal(Object.keys(composite.positions).length,10);
-  const unknown=compositeMidpoints(p,{...other,timeKnown:false,time:null});
-  assert.equal(unknown.positions.Moon,undefined);
-  assert.equal(unknown.moonUncertain,true);
-  assert.throws(()=>compositeMidpoints(p,other,'invalid'));
 });
 
 test('Moon sign ingress and Full Moon have distinct exact instants and zodiac signs',()=>{
@@ -214,9 +110,8 @@ test('Moon sign ingress and Full Moon have distinct exact instants and zodiac si
   const after=longitude('Moon',new Date(time+120000),mode);
   assert.ok(before<60&&before>58.5,{before,at:ingress.at});
   assert.ok(after>=60&&after<61.5,{after,at:ingress.at});
-  const full=calculateMonth(p,2026,11,mode).days[day].sky
-    .find(e=>e.type==='moon'&&e.name==='Pleine Lune');
-  assert.ok(full);
+  const full=upcomingMoonPhases(new Date(sky.at),zone,mode).find(e=>e.name==='Pleine Lune');
+  assert.equal(full.day,day);
   assert.ok(Number.isFinite(full.moonLongitude));
   assert.ok(full.moonLongitude>=60&&full.moonLongitude<90,
     'Full Moon occurs in Gemini, regardless of the noon sign');
@@ -242,25 +137,15 @@ test('Moon ingress uses actual civil-day bounds in timezone and handles DST',()=
   assert.throws(()=>moonSignChanges('2026-11-24','Europe/Paris','unrecognized'));
 });
 
-test('calendar preserves physical lunar phase at local noon for each civil day',()=>{
-  const out=calculateMonth(p,2026,11,'tropical');
-  const dates=Object.keys(out.days);
-  assert.equal(dates.length,30);
+test('lunar phase at local noon goes through the month and ignores the zodiac',()=>{
   const indices=new Set();
-  for(const day of dates){
-    const val=out.days[day].moonPhaseAtNoon;
-    const expected=dailySky(day,p.timezone,'tropical').moonPhase;
-    assert.ok(Number.isFinite(val)&&val>=0&&val<360);
-    assert.ok(Math.abs(val-expected)<=0.0000051,`Moon at local noon: ${day}`);
-    indices.add(Math.floor((val+22.5)/45)%8);
+  for(const day of november){
+    const phase=dailySky(day,p.timezone,'tropical').moonPhase;
+    assert.ok(Number.isFinite(phase)&&phase>=0&&phase<360);
+    assert.equal(dailySky(day,p.timezone,'sidereal').moonPhase,phase);
+    indices.add(Math.floor((phase+22.5)/45)%8);
   }
   assert.ok(indices.size>=7,'Month actually moves through nearly all eight phases');
-  const other=calculateMonth(p,2026,11,'sidereal');
-  assert.ok(Math.abs(other.days['2026-11-20'].moonPhaseAtNoon-
-    out.days['2026-11-20'].moonPhaseAtNoon)<0.00001,
-    'Physical Moon illumination is independent of zodiac choice');
-  assert.ok(dates.every(day=>out.days[day].exact.every(e=>e.body!=='Sun')),
-    'The removed exact solar aspect feature must not generate calendar events');
 });
 
  test('Natal retrograde flags describe geocentric motion at birth',()=>{

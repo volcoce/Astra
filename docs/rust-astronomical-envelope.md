@@ -156,6 +156,10 @@ selection or forecast accuracy claim.
 
 ## 4. Actual app search margins and proposed fixture envelope
 
+This audit describes the application before the JavaScript engine was retired.
+`transitSnapshot`, `transitContactWindow`, `compositeMidpoints`,
+`secondaryProgressions` and `calculateMonth` were removed on 2026-12-31.
+
 Audit source: `astro/core.mjs` (validateProfile/localToUtc),
 `astro/runtime.mjs` (natalChart, transitSnapshot, dailySky,
 sunSignIngress, moonSignChanges, upcomingMoonPhases,

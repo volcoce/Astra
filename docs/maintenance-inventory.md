@@ -85,7 +85,7 @@ This is a bounded inventory and disposition review, not a proof of complete dead
 | `tropicalHouses` in `astro/natal.mjs` | `astro/ephemeris-provider.mjs`, tests | Rust. The JavaScript version moved to `tests/reference-engine.mjs`. |
 | Engine setting and fallback (`ui/hybrid/engine-option.mjs`) | Settings, startup | Removed. |
 | Aspects, retrogrades, sign changes, equal and whole-sign houses, house membership, approximate Lahiri | `astro/runtime.mjs`, `astro/natal.mjs`, `ui/hybrid/main.mjs` | Rust. The JavaScript versions moved to `tests/reference-rules.mjs`. |
-| Transit snapshot and window, monthly contacts and stations, composite midpoints, secondary progressions | No screen; tests only | Still JavaScript. Port or remove them when the owner decides on these features. |
+| Transit snapshot and window, monthly contacts and stations, composite midpoints, secondary progressions | No screen; tests only | Removed with the automatic transit orbs, by owner decision (2026-12-31). A feature that comes back is written in Rust. |
 | Civil time, place search, texts, chart layout | Interface | Retained: not astronomy calculations. |
 
 `THIRD_PARTY_NOTICES.txt` stays in the package because the Rust tables and formulas come from Astronomy Engine.

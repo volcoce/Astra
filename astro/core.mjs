@@ -14,13 +14,6 @@ export const ASPECTS = [
   {angle:120,name:'Trigone',glyph:'△'},
   {angle:180,name:'Opposition',glyph:'☍'}
 ];
-// Exact event searches need both directions, except at conjunction and opposition.
-export const TARGETS = ASPECTS.flatMap(({angle}) => {
-  const direct = {angle, aspect: angle};
-  if (angle === 0 || angle === 180) return [direct];
-  return [direct, {angle: 360 - angle, aspect: angle}];
-}).sort((a, b) => a.angle - b.angle);
-
 export const signNames=['Bélier','Taureau','Gémeaux','Cancer','Lion','Vierge','Balance','Scorpion','Sagittaire','Capricorne','Verseau','Poissons'];
 export const locationLabel=(lng)=>`${Math.floor(mod(lng)/30)}:${(mod(lng)%30).toFixed(2)}`;
 export function formatSign(lon) {const l=mod(lon);return `${(l%30).toFixed(1)}° ${signNames[Math.floor(l/30)]}`;}

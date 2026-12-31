@@ -71,15 +71,15 @@ The planetary series and Pluto states in `analytical_tables.rs` are generated fr
 
 - The page loads `astra_core.wasm` before the first screen, then checks ABI version 1, ephemeris version 1 and the required exports. If any step fails, the app shows its startup error with a retry button. Saved data is not touched.
 - An unsupported value throws. No other engine replaces it.
-- Still JavaScript: civil time, the orb limits that decide what a screen shows, drawing geometry, and functions that no screen uses: `transitSnapshot`, `transitContactWindow`, `compositeMidpoints`, `secondaryProgressions` and the contact and station searches of `calculateMonth`.
+- Still JavaScript: civil time, the orb limits that decide what a screen shows and drawing geometry.
 - `tests/reference-engine.mjs` keeps the former calculations as an independent reference for the parity tests. It is not bundled or packaged.
 
 Rollback: revert the change that removed the JavaScript engine. Calculated positions are not stored, so no migration is needed. Galaxy A15 measurements ([#54](https://github.com/volcoce/Astra/issues/54)) are still required before a release.
 
 ## Existing JavaScript API inventory
 
-- `astro/core.mjs`: `mod`, `signed`, `angularDistance`, `BODY_IDS`, `ASPECTS`, `TARGETS`, `signNames`, `locationLabel`, `formatSign`, `wallFields`, `localToUtc`, `isoDay`, `validateProfile`.
-- `astro/runtime.mjs`: `BODIES`, `BODY_FR`, `TRANSIT_ORB_POLICY`, `automaticTransitOrb`, `tropicalLongitude`, `longitude`, `signIndex`, `nextSignChange`, `exactAspects`, `closestAspect`, `nearestExactAspect`, `natalChart`, `transitSnapshot`, `moonPhase`, `moonIlluminatedFraction`, `nextMoonQuarter`, `moonQuarters`, `nextCrossing`, `nextCulmination`, `dailySky`, `sunSignIngress`, `moonSignChanges`, `upcomingMoonPhases`, `transitContactWindow`, `compositeMidpoints`, `secondaryProgressions`, `calculateMonth`. It also re-exports the presentation and domain functions described below.
+- `astro/core.mjs`: `mod`, `signed`, `angularDistance`, `BODY_IDS`, `ASPECTS`, `signNames`, `locationLabel`, `formatSign`, `wallFields`, `localToUtc`, `isoDay`, `validateProfile`.
+- `astro/runtime.mjs`: `BODIES`, `BODY_FR`, `tropicalLongitude`, `longitude`, `signIndex`, `nextSignChange`, `exactAspects`, `closestAspect`, `nearestExactAspect`, `natalChart`, `moonPhase`, `moonIlluminatedFraction`, `nextMoonQuarter`, `moonQuarters`, `nextCrossing`, `nextCulmination`, `dailySky`, `sunSignIngress`, `moonSignChanges`, `upcomingMoonPhases`. It also re-exports the presentation and domain functions described below.
 - `astro/natal.mjs`: `houseOf`, `natalAspects`, `HOUSE_SYSTEMS`, `selectHouseSystem`.
 - `astro/chart-layout.mjs`: `MIN_LABEL_SPACING_DEGREES`, `layoutPlanetLabels`, `groupWheelPlanets`.
 - `astro/natal-learning.mjs`: `NATAL_ASPECT_FILTERS`, `describeNatalPillar`, `natalDistribution`, `natalDignities`, `formatSignExact`, `formatOrbExact`, `filterNatalAspects`, `describeNatalPlanet`, `describeNatalHouse`, `describeNatalAspect`.
@@ -87,9 +87,9 @@ Rollback: revert the change that removed the JavaScript engine. Calculated posit
 - `astro/interpretations.mjs`: `PLANET_THEMES`, `ASPECT_THEMES`, `DISCLAIMER`, `describeEvent`.
 - `astro/aspect-readings.mjs`: `ASPECT_BODIES`, `ASPECT_NAMES`, `PLANET_ROLES`, `ASPECT_MODES`, `describeAspectPair`.
 
-The JavaScript core owns the frozen `BODY_IDS` order and the five major `ASPECTS`. The runtime keeps a separate mutable `BODIES` copy for compatibility. Contact angles use the undirected 0–180° range. Only exact event searches use additional mirrored targets on the 360° circle. [Catalog tests](../tests/engine-catalog.test.mjs) pin body order, labels, glyphs and angles independently.
+The JavaScript core owns the frozen `BODY_IDS` order and the five major `ASPECTS`. The runtime keeps a separate mutable `BODIES` copy for compatibility. Aspect angles use the undirected 0–180° range. Exact aspect searches in Rust also use the mirrored angles of the 360° circle. [Catalog tests](../tests/engine-catalog.test.mjs) pin body order, labels, glyphs and angles independently.
 
-The browser interface `window.ASTRA_ENGINE` is defined at the end of `astro/runtime.mjs`. Its contract, including `astra-public-v1` persistence and French UI strings, remains unchanged, except that direct engine functions replace the former `Astronomy` group, which only the interface used. This inventory does not authorize removal of any JavaScript export.
+The browser interface `window.ASTRA_ENGINE` is defined at the end of `astro/runtime.mjs`. Its contract, including `astra-public-v1` persistence and French UI strings, remains unchanged, except that direct engine functions replace the former `Astronomy` group, which only the interface used, and the calculations that no screen used were removed by owner decision (2026-12-31): transit snapshot and window, automatic transit orbs, monthly contacts and stations, composite midpoints and secondary progressions. This inventory does not authorize removal of any JavaScript export.
 
 ## Target division of responsibilities
 

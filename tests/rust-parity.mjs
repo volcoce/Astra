@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import * as Astronomy from 'astronomy-engine';
 import { BODY_IDS, mod, signed, angularDistance } from '../astro/core.mjs';
 import { lahiriApprox, zodiacLongitude, natalAspects, houseOf } from './reference-rules.mjs';
-import { dailySky, longitude, moonPhase, moonQuarters, moonSignChanges, natalChart, sunSignIngress, nextCrossing, nextCulmination, moonIlluminatedFraction, calculateMonth } from '../astro/runtime.mjs';
+import { dailySky, longitude, moonPhase, moonQuarters, moonSignChanges, natalChart, sunSignIngress, nextCrossing, nextCulmination, moonIlluminatedFraction } from '../astro/runtime.mjs';
 import { activeProvider, loadEngine, useEngine } from '../astro/ephemeris-provider.mjs';
 import { referenceEngine, tropicalHouses } from './reference-engine.mjs';
 
@@ -383,9 +383,6 @@ test('Application results are the same with Rust and the JS reference', async ()
   const [expected, actual] = both(() => moonQuarters(new Date('2026-01-01T00:00:00Z'), 50)
     .map(({ quarter, at }) => [quarter, at.toISOString()]));
   assert.deepEqual(actual, expected);
-  const [month, rustMonth] = both(() => ({ ...calculateMonth(profiles[0], 2026, 8), calculatedAt: null }));
-  assert.ok(month.phases > 3);
-  same(rustMonth.phases, month.phases, 'month phases');
   const paris = { latitude: 48.8566, longitude: 2.3522, height: 35 };
   // Ingress instants are bisected to seconds; compare the displayed day data.
   for (let day = Date.UTC(2026, 0, 1, 12); day < Date.UTC(2027, 0, 1); day += 86400000) {
