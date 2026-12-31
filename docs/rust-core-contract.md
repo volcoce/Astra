@@ -22,6 +22,26 @@ The JavaScript host resolves IANA civil times, ambiguous folds and estimated loc
 
 Polar coordinates are valid inputs, not a guarantee that Placidus houses are available. An unknown birth time forbids ASC, MC, houses and natal lunar contacts. Estimated noon is **not** an inferred actual birth time. Computation outputs and their provenance must be specified alongside the relevant implementation; see [historical house and aspect work](rust-migration.md) and [ephemeris and event calculation evaluation (#52)](https://github.com/volcoce/Astra/issues/52).
 
+## Analytical ephemeris
+
+`analytical_ephemeris` ports the Astronomy Engine 2.1.19 paths used by `astro/runtime.mjs`: apparent geocentric longitude for the ten bodies, moon phase and Greenwich apparent sidereal time. It keeps the model of the active engine, so the two implementations can be compared directly and any difference is a porting defect. It has the accuracy of that engine, measured in the [position matrix comparison](jpl-position-matrix-comparison.md), and is not an independent reference.
+
+This model serves the first integration experiments ([#53](https://github.com/volcoce/Astra/issues/53)–[#55](https://github.com/volcoce/Astra/issues/55)) because it needs no kernel file and covers every date the application can request. DE440s remains the candidate for a later accuracy improvement. No kernel becomes a silent fallback for the other model.
+
+- `EphemerisInstant` accepts integral Unix milliseconds from 1897-12-30T23:00:00.000Z to 2103-01-02T00:59:59.999Z, the search margins of the [validity envelope](rust-astronomical-envelope.md#4-actual-app-search-margins-and-proposed-fixture-envelope). `UtcInstant` keeps its narrower bounds.
+- Time follows the JavaScript convention: civil milliseconds are treated as UT and converted with the Espenak–Meeus Delta T approximation.
+- Unsupported instants and failed computations return a typed `EphemerisError`, never a clamped value.
+
+The scalar WASM exports are additive to ABI version 1 and return NaN for unsupported input. `astra_ephemeris_version` returns 1 for the conventions below.
+
+| Export | Result |
+| --- | --- |
+| `astra_body_longitude(body, unix_ms, zodiac)` | Degrees in [0, 360). `body` is the index in `BODY_IDS`; `zodiac` is 0 for tropical, 1 for approximate sidereal. |
+| `astra_moon_phase(unix_ms)` | Moon minus Sun, degrees in [0, 360). |
+| `astra_sidereal_time(unix_ms)` | Hours in [0, 24). |
+
+The planetary series and Pluto states in `analytical_tables.rs` are generated from the locked npm package by `node scripts/generate-ephemeris-tables.mjs`; `npm test` fails if they differ. WASM parity compares 4,097 instants across the whole domain, within 1e-7 degrees (hours for sidereal time).
+
 ## Existing JavaScript API inventory
 
 - `astro/core.mjs`: `mod`, `signed`, `angularDistance`, `BODY_IDS`, `ASPECTS`, `TARGETS`, `lahiriApprox`, `zodiacLongitude`, `signNames`, `locationLabel`, `formatSign`, `wallFields`, `localToUtc`, `isoDay`, `validateProfile`.

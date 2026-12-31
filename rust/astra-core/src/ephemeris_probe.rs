@@ -35,8 +35,8 @@ use crate::contract::{CoreError, Longitude, UtcInstant};
 use crate::{J2000_UNIX_MS, MS_PER_DAY};
 use std::f64::consts::{PI, TAU};
 
-const ARCSEC: f64 = PI / (180.0 * 3600.0);
-const LIGHT_AU_PER_DAY: f64 = 173.144_632_684_669_3;
+pub(crate) const ARCSEC: f64 = PI / (180.0 * 3600.0);
+pub(crate) const LIGHT_AU_PER_DAY: f64 = 173.144_632_684_669_3;
 
 #[rustfmt::skip]
 const EARTH_L: &[&[[f64; 3]]] = &[
@@ -232,7 +232,7 @@ const LUNAR_TERMS: &[(f64, [i32; 4])] = &[
     clippy::suboptimal_flops,
     reason = "Preserve the validated non-fused floating-point arithmetic order"
 )]
-fn terrestrial_days(ut: f64) -> f64 {
+pub(crate) fn terrestrial_days(ut: f64) -> f64 {
     let year = 2000.0 + (ut - 14.0) / 365.24217;
     let delta = if year < 1900.0 {
         let t = year - 1860.0;
@@ -276,7 +276,7 @@ fn utc_days(at: UtcInstant) -> f64 {
     clippy::suboptimal_flops,
     reason = "Preserve the validated non-fused floating-point arithmetic order"
 )]
-fn mean_obliquity(t: f64) -> f64 {
+pub(crate) fn mean_obliquity(t: f64) -> f64 {
     (((((-434e-10 * t - 576e-9) * t + 0.002_003_4) * t - 0.000_183_1) * t - 46.836_769) * t
         + 84381.406)
         * ARCSEC
@@ -286,7 +286,7 @@ fn mean_obliquity(t: f64) -> f64 {
     clippy::suboptimal_flops,
     reason = "Preserve the validated non-fused floating-point arithmetic order"
 )]
-fn nutation_longitude(t: f64) -> f64 {
+pub(crate) fn nutation_longitude(t: f64) -> f64 {
     let angle = |v: f64| (v % 1_296_000.0) * ARCSEC;
     let solar_anomaly = angle(1_287_104.793_05 + t * 129_596_581.048_1);
     let latitude = angle(335_779.526_232 + t * 1_739_527_262.847_8);
@@ -318,7 +318,7 @@ fn nutation_longitude(t: f64) -> f64 {
     clippy::many_single_char_names,
     reason = "Mathematical symbols follow the reference formula for auditability"
 )]
-fn lunar_longitude(t: f64, nutation: f64) -> f64 {
+pub(crate) fn lunar_longitude(t: f64, nutation: f64) -> f64 {
     let t2 = t * t;
     let sin_turn = |x: f64| (TAU * x).sin();
     let r0 = sin_turn(0.19833 + 0.05611 * t);
@@ -397,7 +397,7 @@ fn lunar_longitude(t: f64, nutation: f64) -> f64 {
     (mean + correction * ARCSEC + nutation).to_degrees()
 }
 
-fn vsop(series: &[&[[f64; 3]]], t: f64) -> f64 {
+pub(crate) fn vsop(series: &[&[[f64; 3]]], t: f64) -> f64 {
     let mut sum = 0.0;
     let mut power = 1.0;
     for group in series {
@@ -412,22 +412,28 @@ fn earth_j2000(ut: f64) -> [f64; 3] {
     earth_j2000_tt(terrestrial_days(ut))
 }
 
-#[expect(
-    clippy::suboptimal_flops,
-    reason = "Preserve the validated non-fused floating-point arithmetic order"
-)]
-#[expect(
-    clippy::many_single_char_names,
-    reason = "Mathematical symbols follow the reference formula for auditability"
-)]
-fn earth_j2000_tt(tt: f64) -> [f64; 3] {
+pub(crate) fn earth_j2000_tt(tt: f64) -> [f64; 3] {
     let t = tt / 365_250.0;
     let l = vsop(EARTH_L, t);
     let b = vsop(EARTH_B, t);
     let radius = vsop(EARTH_R, t);
-    let x = radius * b.cos() * l.cos();
-    let y = radius * b.cos() * l.sin();
-    let z = radius * b.sin();
+    vsop_to_equatorial(l, b, radius)
+}
+
+/// Rectangular J2000 equatorial vector from spherical VSOP coordinates.
+pub(crate) fn vsop_to_equatorial(lon: f64, lat: f64, radius: f64) -> [f64; 3] {
+    rotate_to_equatorial([
+        radius * lat.cos() * lon.cos(),
+        radius * lat.cos() * lon.sin(),
+        radius * lat.sin(),
+    ])
+}
+
+#[expect(
+    clippy::suboptimal_flops,
+    reason = "Preserve the validated non-fused floating-point arithmetic order"
+)]
+pub(crate) fn rotate_to_equatorial([x, y, z]: [f64; 3]) -> [f64; 3] {
     [
         x + 44036e-11 * y - 190_919e-12 * z,
         -479_966e-12 * x + 0.917_482_137_087 * y - 0.397_776_982_902 * z,
@@ -445,7 +451,7 @@ fn earth_j2000_tt(tt: f64) -> [f64; 3] {
     clippy::many_single_char_names,
     reason = "Mathematical symbols follow the reference formula for auditability"
 )]
-fn ecliptic_of_date([x, y, z]: [f64; 3], t: f64, nutation: f64) -> f64 {
+pub(crate) fn ecliptic_of_date([x, y, z]: [f64; 3], t: f64, nutation: f64) -> f64 {
     let o = 84381.406 * ARCSEC;
     let psi = ((((-951e-10 * t + 132_851e-9) * t - 0.001_140_45) * t - 1.079_006_9) * t
         + 5_038.481_507)
