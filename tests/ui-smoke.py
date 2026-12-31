@@ -545,6 +545,30 @@ def full_backup_round_trip_preserves_every_field(app):
 
 
 @scenario
+def android_shell_saves_through_the_system_picker(app):
+    page = app(journal=JOURNAL)
+    page.evaluate("""()=>{window.sent=[];window.ASTRA_NATIVE_FILES={postMessage:text=>window.sent.push(text)}}""")
+    page.locator('#gear').click()
+    do(page, 'backup', 'dialog')
+    page.keyboard.press('Escape')
+    tab(page, 'journal')
+    do(page, 'tab:1', 'main')
+    do(page, 'export', 'main')
+    (backup, notes) = [message.split('\n', 1) for message in page.evaluate('window.sent')]
+    assert backup[0] == 'astra.json' and json.loads(backup[1])['journal'] == JOURNAL
+    assert notes[0] == 'astra-journal.json' and json.loads(notes[1]) == JOURNAL
+
+
+@scenario
+def outdated_android_webview_reports_that_nothing_was_saved(app):
+    page = app(journal=JOURNAL)
+    page.evaluate("document.documentElement.classList.add('astra-native-webview')")
+    page.locator('#gear').click()
+    do(page, 'backup', 'dialog')
+    page.get_by_text('Sauvegarde impossible').wait_for()
+
+
+@scenario
 def malformed_files_never_replace_local_data(app):
     page = app(journal=JOURNAL)
     before = stored(page)
