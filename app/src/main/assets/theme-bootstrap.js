@@ -8,7 +8,7 @@
     const theme=dark?'dark':'light';
     document.documentElement.dataset.astraTheme=theme;
     document.documentElement.style.colorScheme=theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',dark?'#101F2A':'#F8EFD5');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',dark?'#2e233f':'#fffaf0');
   } catch {
     document.documentElement.dataset.astraTheme='light';
   }
