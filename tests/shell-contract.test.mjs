@@ -13,7 +13,7 @@ function initialTheme(raw, prefersDark) {
   const root = {dataset:{}, style:{}}, meta = {}, native = []
   vm.runInNewContext(read('app/src/main/assets/theme-bootstrap.js'), {
     document:{documentElement:root, querySelector:() => ({setAttribute:(_, value) => { meta.color = value }})},
-    window:{matchMedia:() => ({matches:prefersDark}), ASTRA_NATIVE_UI:{setDarkMode:dark => native.push(dark)}},
+    window:{matchMedia:() => ({matches:prefersDark}), ASTRA_NATIVE_UI:{postMessage:theme => native.push(theme)}},
     localStorage:{getItem:() => raw}
   })
   return {theme:root.dataset.astraTheme, color:meta.color, native}
@@ -27,7 +27,7 @@ test('saved appearance applies before the stylesheet and reaches Android', () =>
   ]) {
     const result = initialTheme(raw, dark)
     assert.equal(result.theme, expected, raw)
-    assert.deepEqual(result.native, [expected === 'dark'])
+    assert.deepEqual(result.native, [expected])
   }
   assert.ok(html.indexOf('theme-bootstrap.js') < html.indexOf('astra.bundle.css'))
 })
@@ -103,5 +103,14 @@ test('edge-to-edge chrome uses transparent bars and one safe-area source', () =>
   for (const edge of ['top', 'bottom'])
     assert.equal(css.split(`var(--astra-native-inset-${edge},env(safe-area-inset-${edge},0px))`).length, 2, edge)
   assert.match(html, /viewport-fit=cover/)
-  assert.match(main, /window\.ASTRA_NATIVE_UI\?\.setDarkMode\?\.\(dark\)/)
+  assert.match(main, /window\.ASTRA_NATIVE_UI\?\.postMessage\?\.\(dark\?'dark':'light'\)/)
+})
+
+test('native channels are message listeners limited to the app origin', () => {
+  const java = read('app/src/main/java/org/astra/publicapp/MainActivity.java')
+  assert.doesNotMatch(java, /addJavascriptInterface/)
+  const channels = [...java.matchAll(/addWebMessageListener\(webView, "(\w+)",\s*Collections\.singleton\(ORIGIN\)/g)].map(match => match[1])
+  assert.deepEqual(channels.sort(), ['ASTRA_NATIVE_FILES', 'ASTRA_NATIVE_RESTART', 'ASTRA_NATIVE_UI'])
+  assert.match(java, /ENCRYPTED_STORAGE_ENABLED = BuildConfig\.ENCRYPTED_STORAGE_TEST;/)
+  assert.match(read('app/build.gradle.kts'), /defaultConfig \{[^}]*buildConfigField\("boolean", "ENCRYPTED_STORAGE_TEST", "false"\)/s)
 })

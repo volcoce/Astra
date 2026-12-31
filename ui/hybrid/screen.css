@@ -519,3 +519,5 @@ nav button{height:auto;min-height:54px;overflow-wrap:anywhere;hyphens:auto}
 .trio button{flex:1 1 0;min-width:min-content}
 .faces span,.jStats span,.jPair button{white-space:normal;overflow-wrap:anywhere;hyphens:auto}
 .head h1,.between h2{min-width:0;overflow-wrap:anywhere;hyphens:auto}
+.recovery{background:Canvas;color:CanvasText}
+.recovery button{border:1.5px solid;border-radius:14px;padding:0 16px;width:100%;margin-top:10px}

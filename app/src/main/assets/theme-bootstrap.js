@@ -13,5 +13,5 @@
     document.documentElement.dataset.astraTheme='light';
   }
   // Initial bar contrast before the main application boots.
-  window.ASTRA_NATIVE_UI?.setDarkMode?.(document.documentElement.dataset.astraTheme==='dark');
+  window.ASTRA_NATIVE_UI?.postMessage?.(document.documentElement.dataset.astraTheme==='dark'?'dark':'light');
 })();

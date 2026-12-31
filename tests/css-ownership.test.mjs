@@ -6,7 +6,7 @@ import {CSS_SOURCES} from '../scripts/css-sources.mjs'
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const parsed = new Map(CSS_SOURCES.map(path => [path, postcss.parse(read(path), {from:path})]))
-const markup = ['main.mjs', 'profile.mjs', 'shell.html'].map(name => read('ui/hybrid/' + name)).join('\n')
+const markup = ['main.mjs', 'profile.mjs', 'storage-recovery.mjs', 'shell.html'].map(name => read('ui/hybrid/' + name)).join('\n')
 const word = (text, name) => new RegExp('(?<![\\w-])' + name + '(?![\\w-])').test(text)
 
 test('the shell has two stylesheets with separate responsibilities', () => {

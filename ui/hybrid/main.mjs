@@ -1,11 +1,14 @@
 import shell from './shell.html'
 import {editBirth} from './profile.mjs'
 import {civilDayEdges} from './civil-day.mjs'
-import {readState, updateState, loadJournal, mergeJournal, clearJournal} from './storage.mjs'
+import {readState, updateState, replaceState, loadJournal, mergeJournal, clearJournal, clearAll, settled, hasPendingWrites,
+  usesVault, openVault} from './storage.mjs'
+import {saveFile} from './files.mjs'
+import {showStorageFailure, showMigrationPending} from './storage-recovery.mjs'
 import {abandonRust, forgetEngine, restoreEngine, showEngineOption} from './engine-option.mjs'
 
 window.ASTRA_ENGINE_OPTION={restore:restoreEngine,abandon:abandonRust}
-window.startAstra=function(E){
+function start(E){
 let savedProfile=null, appearance='system'
 try {
  const raw=readState()
@@ -170,7 +173,7 @@ const dateHead=(title,mo=false)=>'<div class="head">'+[-1,0,1].map(n=>n?btn((mo?
 const todayLink=()=>day===nowDay()?'':btn('today','Aujourd’hui','action')
 const status=msg=>{$('#status').textContent=msg}
 gear.innerHTML=icon('<path d="'+Array.from({length:32},(_,i)=>{let r=i%4<2?10:7.6,v=(i-.5)*Math.PI/16;return (i?'L':'M')+(12+Math.cos(v)*r)+' '+(12+Math.sin(v)*r)}).join('')+'Z"/><circle cx="12" cy="12" r="3.3"/>')
-function paper(){dark=themeChoice===2||(themeChoice===0&&sys.matches);app.classList.toggle('night',dark);document.documentElement.style.colorScheme=dark?'dark':'light';document.querySelector('meta[name="theme-color"]').content=getComputedStyle(app).getPropertyValue('--paper').trim();window.ASTRA_NATIVE_UI?.setDarkMode?.(dark)}
+function paper(){dark=themeChoice===2||(themeChoice===0&&sys.matches);app.classList.toggle('night',dark);document.documentElement.style.colorScheme=dark?'dark':'light';document.querySelector('meta[name="theme-color"]').content=getComputedStyle(app).getPropertyValue('--paper').trim();window.ASTRA_NATIVE_UI?.postMessage?.(dark?'dark':'light')}
 const clamp01=x=>Math.max(0,Math.min(x,1)),smooth=x=>{x=clamp01(x);return x*x*(3-2*x)}
 let demoMoon=false,priorScene=0,skyState,frameTimer
 function solarClock(d){
@@ -842,10 +845,9 @@ document.addEventListener('click',e=>{
  case 'resetAll':
   if(confirm('Supprimer définitivement le profil, les journaux et les réglages de cet appareil ?')){
    clearTimeout(pendingWrite);pendingWrite=null
-   localStorage.removeItem('astra-hybrid-journal-v1')
-   localStorage.removeItem('astra-public-v1')
+   try{clearAll()}catch{status('Suppression impossible');return}
    forgetEngine()
-   location.reload()
+   settled().then(()=>location.reload(),()=>{})
   }
   return
  case 'room':room=v||'';keep=false;slide=true;break
@@ -1048,10 +1050,7 @@ document.addEventListener('visibilitychange',()=>{
 function exportJournal(all=false){
  const data=all?{...readState(),format:'astra-public-v1',journal:entries,journalVersion:2}:entries
  const name=all?'astra.json':'astra-journal.json',text=JSON.stringify(data)
- // Android WebView ignores blob downloads: the shell opens the system picker and reports the result.
- if(window.ASTRA_NATIVE_FILES)return window.ASTRA_NATIVE_FILES.postMessage(name+'\n'+text)
- if(document.documentElement.classList.contains('astra-native-webview'))return popup('Sauvegarde impossible','<p class="gap">Mets à jour « Android System WebView » dans le Play Store, puis recommence.</p>')
- let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ if(!saveFile(name,text))popup('Sauvegarde impossible','<p class="gap">Mets à jour « Android System WebView » dans le Play Store, puis recommence.</p>')
 }
 function importJournal(all=false){
  let f=document.createElement('input');f.type='file';f.accept='.json,application/json'
@@ -1061,9 +1060,9 @@ function importJournal(all=false){
   if(raw.profile){E.validateProfile(raw.profile);E.natalChart(raw.profile)}
   if(!confirm('Remplacer toutes les données locales par cette sauvegarde ?'))return
   const journal=mergeJournal(raw,{},cleanEntries)
-  localStorage.setItem('astra-public-v1',JSON.stringify({...raw,journal,journalVersion:2,journalArchive:raw.journalArchive||raw.journal}))
+  replaceState({...raw,journal,journalVersion:2,journalArchive:raw.journalArchive||raw.journal})
   clearTimeout(pendingWrite);pendingWrite=null
-  location.reload();return
+  settled().then(()=>location.reload(),()=>{});return
  }
  let data=raw.format==='astra-public-v1'?mergeJournal(raw,{},cleanEntries):cleanEntries(raw);if(!Object.keys(data).length)throw 0;if(Object.keys(data).some(d=>entries[d])&&!confirm('Remplacer les journées déjà présentes dans le journal ?'))return;Object.assign(entries,data);persist();draw(false,true);popup('Import terminé','<p class="gap">'+Object.keys(data).length+' journée(s) importée(s).</p>')}catch{popup('Import impossible','<p class="gap">Ce fichier ne contient pas de journal lisible.</p>')}}
  f.click()
@@ -1081,6 +1080,8 @@ page.addEventListener('scroll',()=>{gear.style.transform='translateY('+(-Math.mi
 
 
 window.ASTRA_HANDLE_BACK=()=>{
+ if(pendingWrite)persist()
+ if(hasPendingWrites())return true
  if(dlg.open)dlg.close()
  else if(room){room='';draw()}
  else if(view!=='jour'){view='jour';draw()}
@@ -1088,3 +1089,25 @@ window.ASTRA_HANDLE_BACK=()=>{
  return true
 }
 }
+
+// The vault answers asynchronously; localStorage does not. The shell starts only once one of them owns the state.
+let vaultOpen=false
+async function startFromVault(E){
+ // A second call only follows a failed test engine: the vault stays open.
+ if(!vaultOpen)try{
+  if(!window.ASTRA_NATIVE_STORAGE)throw Error('Native storage unavailable')
+  if(window.ASTRA_STORAGE_READY!==true)await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error('Native storage unavailable')),15000)
+   window.addEventListener('astra-storage-ready',()=>{clearTimeout(timer);resolve()},{once:true})
+  })
+  await openVault(showStorageFailure)
+  vaultOpen=true
+ }catch(error){
+  console.warn(error.message)
+  if(error.code==='migration-pending')showMigrationPending()
+  else showStorageFailure()
+  return
+ }
+ start(E)
+}
+window.startAstra=E=>usesVault()?startFromVault(E):start(E)

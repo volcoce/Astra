@@ -64,3 +64,9 @@ This is not a full program analysis: computed runtime imports, global-object cou
 - **Agent handoff:** [AGENTS.md](AGENTS.md).
 
 Do not duplicate the same normative rule in multiple files. Use links to the owning document. Any architecture change must update this document alongside the implementation.
+
+### Android encrypted storage (isolated test package only)
+
+`ui/hybrid/storage.mjs` is the only owner of the saved state. It writes to `localStorage`, or to the Android vault once `openVault` has migrated the exact v1 bytes. `ui/hybrid/native-storage.mjs` is the transport, `NativeStorageChannel` its Android side, and `AndroidEncryptedStorage` the AES-GCM file whose key stays in Android Keystore. `ui/hybrid/storage-recovery.mjs` owns the two blocking screens: restart required and storage unavailable.
+
+The ordinary Preview and release keep `localStorage`. Only the `org.astra.publicapp.preview.storagetest` package enables the vault, until the [activation gate](docs/android-security-audit.md#asynchronous-storage-transport--activation-gate) is met on a physical device.

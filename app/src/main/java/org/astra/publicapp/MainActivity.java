@@ -2,7 +2,6 @@ package org.astra.publicapp;
 
 import android.app.Activity;
 import android.annotation.SuppressLint;
-import android.webkit.JavascriptInterface;
 import android.window.OnBackInvokedDispatcher;
 import android.content.pm.ApplicationInfo;
 import android.content.ActivityNotFoundException;
@@ -16,6 +15,7 @@ import android.view.WindowInsetsController;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -44,13 +44,17 @@ import java.util.Collections;
 
 /**
  * Conteneur natif minimal : actifs locaux HTTPS, réseau autorisé seulement pour le géocodage de villes.
- * Deux ponts natifs : le contraste des icônes système et l'enregistrement d'une sauvegarde.
+ * Deux ponts ordinaires : le contraste des icônes système et l'enregistrement d'une sauvegarde.
  * Les fichiers passent toujours par le sélecteur du système, sans permission de stockage.
+ * Le stockage chiffré et son action de redémarrage restent réservés au paquet de test isolé.
  */
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String ORIGIN = "https://" + HOST;
     private static final String BASE = ORIGIN + "/assets/";
+    // Do not expose a second persistence writer before migration acceptance.
+    private static final boolean ENCRYPTED_STORAGE_ENABLED = BuildConfig.ENCRYPTED_STORAGE_TEST;
+    private NativeStorageChannel storageChannel;
     private static final int OPEN_BACKUP = 1, SAVE_BACKUP = 2;
     // Static: rotating the system picker recreates this activity before the result arrives.
     private static NativeBackupFile pendingSave;
@@ -110,16 +114,43 @@ public final class MainActivity extends Activity {
                 + "})();", null);
     }
 
-    /** Constrained native styling channel. It never reads user data or files. */
-    private final class NativeUiBridge {
-        @JavascriptInterface
-        public void setDarkMode(boolean dark) {
-            runOnUiThread(() -> {
-                if (webView != null && (BASE + "index.html").equals(webView.getUrl())) {
-                    applySystemBarTheme(dark);
-                }
-            });
+    /** Accept only the two styling messages from the trusted top-level page. */
+    private void installNativeUiBridge() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            // Older WebView providers retain the OS bar theme; never install a broader bridge.
+            return;
         }
+        WebViewCompat.addWebMessageListener(webView, "ASTRA_NATIVE_UI",
+                Collections.singleton(ORIGIN), (view, message, sourceOrigin, isMainFrame, reply) -> {
+                    if (view != webView || message.getType() != WebMessageCompat.TYPE_STRING) return;
+                    String data = message.getData();
+                    if (NativeUiMessagePolicy.accepts(isMainFrame, sourceOrigin.getScheme(),
+                            sourceOrigin.getHost(), sourceOrigin.getPort(), sourceOrigin.getUserInfo(),
+                            view.getUrl(), data, HOST, BASE + "index.html")) {
+                        applySystemBarTheme("dark".equals(data));
+                    }
+                });
+    }
+
+    /** Pending isolated migration only. Opens this app's system settings,
+     * never clears data, kills the process or accepts a caller-selected URI. */
+    private void installStorageRestartBridge() {
+        if (!ENCRYPTED_STORAGE_ENABLED || !"org.astra.publicapp.preview.storagetest".equals(getPackageName())) return;
+        WebViewCompat.addWebMessageListener(webView, "ASTRA_NATIVE_RESTART",
+                Collections.singleton(ORIGIN), (view, message, source, mainFrame, reply) -> {
+                    if (view != webView || message.getType() != WebMessageCompat.TYPE_STRING
+                            || !"open-app-settings".equals(message.getData())
+                            || storageChannel == null || !storageChannel.canRequestRestart()
+                            || !NativeStorageProtocol.accepts(mainFrame, source.getScheme(),
+                            source.getHost(), source.getPort(), source.getUserInfo(),
+                            view.getUrl(), HOST, BASE + "index.html")) return;
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", getPackageName(), null)));
+                    } catch (android.content.ActivityNotFoundException | SecurityException ignored) {
+                        // Explicit manual instructions remain visible in the pending dialog.
+                    }
+                });
     }
 
     /** The page cannot download a blob from a WebView: it hands the text over instead. */
@@ -202,14 +233,17 @@ public final class MainActivity extends Activity {
     private static boolean isGeocodingApi(Uri uri) {
         return uri != null && "https".equalsIgnoreCase(uri.getScheme())
                 && "geocoding-api.open-meteo.com".equalsIgnoreCase(uri.getHost())
-                && "/v1/search".equals(uri.getPath())
-                && uri.getUserInfo() == null;
+                && "/v1/search".equals(uri.getEncodedPath())
+                && uri.getUserInfo() == null
+                && (uri.getPort() == -1 || uri.getPort() == 443);
     }
 
     private static boolean isLocalAsset(Uri url) {
         return url != null
                 && "https".equalsIgnoreCase(url.getScheme())
                 && HOST.equalsIgnoreCase(url.getHost())
+                && url.getUserInfo() == null
+                && (url.getPort() == -1 || url.getPort() == 443)
                 && url.getEncodedPath() != null
                 && url.getEncodedPath().startsWith("/assets/")
                 && !url.getEncodedPath().contains("..")
@@ -304,7 +338,24 @@ public final class MainActivity extends Activity {
             return insets.replaceSystemWindowInsets(0, 0, 0, 0);
         });
 
-        webView.addJavascriptInterface(new NativeUiBridge(), "ASTRA_NATIVE_UI");
+        installNativeUiBridge();
+        if (ENCRYPTED_STORAGE_ENABLED) {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                storageChannel = NativeStorageChannel.install(this, webView, ORIGIN, HOST, BASE + "index.html");
+                if (storageChannel != null) {
+                    installStorageRestartBridge();
+                    WebViewCompat.addDocumentStartJavaScript(webView,
+                            "window.ASTRA_ENCRYPTED_REQUIRED=true;" + StorageBoundaryProbe.pageScript(),
+                            Collections.singleton(ORIGIN));
+                }
+            }
+            if (storageChannel == null) {
+                android.widget.TextView unavailable = new android.widget.TextView(this);
+                unavailable.setText("Stockage sécurisé indisponible. Mets Android System WebView à jour.");
+                setContentView(unavailable);
+                return; // No plaintext fallback in the isolated migration build.
+            }
+        }
         installBackupBridge();
         root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
@@ -349,8 +400,15 @@ public final class MainActivity extends Activity {
                 .build();
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                if (storageChannel != null) storageChannel.pageStarted();
+                super.onPageStarted(view, url, favicon);
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                if (storageChannel != null) storageChannel.pageFinished(url);
                 if ((BASE + "index.html").equals(url)) {
                     publishedSafeArea = null;
                     publishSafeArea();
@@ -416,6 +474,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (storageChannel != null) { storageChannel.close(); storageChannel = null; }
         if (webView != null) {
             webView.destroy();
             webView = null;
