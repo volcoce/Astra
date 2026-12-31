@@ -76,3 +76,15 @@ Before this documentation change, 18 non-default branches existed. Sixteen curre
 The ruleset [Protect main](https://github.com/volcoce/Astra/rules/29527320) was checked active: default branch, no bypass actors, squash PRs, resolved review threads, linear history, deletion and force-push protection, strict required checks debug, rust-core and repository-standards. The three post-merge workflows at the reviewed revision passed. Required approving review count is zero; human review is a documented policy, not an enforced second-person approval. No settings changed.
 
 This is a bounded inventory and disposition review, not a proof of complete dead-code absence. The original ESLint scan was not rerun here. Future removals require fresh consumer and behavior evidence. Physical-device validation and UI accessibility remediation are tracked separately in #37 and #42.
+
+## JavaScript astronomy retirement — #56
+
+| Former JavaScript path | Consumers | Now |
+| --- | --- | --- |
+| Longitudes, moon phase, quarters, lit fraction, rise, set, culmination (`astronomy-engine`) | `astro/runtime.mjs` | Rust, through `astro/ephemeris-provider.mjs`. The package is a development dependency. |
+| `tropicalHouses` in `astro/natal.mjs` | `astro/ephemeris-provider.mjs`, tests | Rust. The JavaScript version moved to `tests/reference-engine.mjs`. |
+| Engine setting and fallback (`ui/hybrid/engine-option.mjs`) | Settings, startup | Removed. |
+| Aspects, retrogrades, sign changes, equal and whole-sign houses, approximate Lahiri | `astro/runtime.mjs`, `astro/natal.mjs`, `astro/core.mjs` | Still JavaScript. The app does not call a Rust replacement for them yet. |
+| Civil time, place search, texts, chart layout | Interface | Retained: not astronomy calculations. |
+
+`THIRD_PARTY_NOTICES.txt` stays in the package because the Rust tables and formulas come from Astronomy Engine.

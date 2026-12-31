@@ -447,82 +447,44 @@ def settings_apply_themes_scenes_and_restore_focus(app):
     assert page.locator('#app.night').count() and stored(page)['appearance'] == 'system'
 
 
-def engine_drawings(page):
-    """Texts and coordinates drawn from the engine: sky times, both calendars and the birth chart."""
-    drawn = {}
-    # The interface remembers opened panes, so only the second visit is comparable.
-    for screen in ('sky', 'planet', 'calendar', 'calendar-moon', 'natal', 'natal-aspects') * 2:
-        reset(page)
-        open_screen(page, screen)
-        settle(page)
-        html = page.locator('main').evaluate('e=>e.outerHTML')
-        html = re.sub(r'\bwater\d+', 'water', html)  # gradient ids count redraws
-        # Only the edge of the lit Moon differs, by about 1e-12 pixel. Everything else must be identical.
-        drawn[screen] = re.sub(r'(?<=A)\d+\.\d+(?= (\d+) 0 0 [01] 0 -\1Z)', lambda edge: f'{float(edge[0]):.6f}', html)
-    reset(page)
-    return drawn
-
-
 @scenario
-def rust_is_the_default_engine_and_the_former_one_stays_available(app):
+def the_rust_engine_is_the_only_one(app):
     page = app()
-    engine = lambda: page.evaluate('window.ASTRA_ENGINE.engineId()')
-    rust, before, data = engine(), engine_drawings(page), stored(page)
-    assert rust.startswith('astra-core')
+    assert page.evaluate('window.ASTRA_ENGINE.engineId()') == 'astra-core@ephemeris-1'
     page.locator('#gear').click()
-    option = page.locator('#engineOption')
-    assert option.locator('[data-do="engine:0"]').get_attribute('aria-pressed') == 'true'
-    assert 'moins d’un millionième' in option.locator('[role=status]').inner_text()
-    option.scroll_into_view_if_needed()
-    page.screenshot(path=str(SHOTS / 'settings-rust-engine-393.png'))
-    option.locator('[data-do="engine:1"]').click()
-    assert page.evaluate('document.activeElement.dataset.do') == 'engine:1'
+    assert page.locator('dialog [data-do="resetAll"]').count()
+    assert not page.locator('[data-do^="engine:"]').count()
     page.keyboard.press('Escape')
-    assert engine().startswith('astronomy-engine') and engine_drawings(page) == before
+    # A choice saved by a former preview has no effect, and a full reset erases it.
+    page.evaluate("localStorage.setItem('astra-engine-test', 'javascript')")
     page.reload()
     page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
-    assert engine().startswith('astronomy-engine') and engine_drawings(page) == before and stored(page) == data
+    assert page.evaluate('window.ASTRA_ENGINE.engineId()') == 'astra-core@ephemeris-1'
     page.locator('#gear').click()
-    option.locator('[data-do="engine:0"]').click()
-    page.reload()
-    page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
-    assert engine() == rust
+    page.once('dialog', lambda dialog: dialog.accept())
+    with page.expect_navigation():
+        do(page, 'resetAll', 'dialog')
+    assert page.evaluate("localStorage.getItem('astra-engine-test')") is None
 
 
 @scenario
-def missing_or_broken_rust_engine_leaves_the_former_one_running(app):
+def a_missing_or_broken_engine_stops_the_start_and_keeps_the_data(app):
     page = app()
-    engine = lambda: page.evaluate('window.ASTRA_ENGINE.engineId()')
+    data = stored(page)
     for answer in ({'status': 404}, {'status': 403}, {'body': 'broken'}):
         page.route('**/astra_core.wasm', functools.partial(lambda reply, route: route.fulfill(**reply), answer))
         page.reload()
-        page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
-        assert engine().startswith('astronomy-engine')
-        page.locator('#gear').click()
-        assert 'n’a pas pu être chargé' in page.locator('#engineOption [role=status]').inner_text()
-        assert not page.locator('[data-do^="engine:"]').count()
+        retry = page.get_by_role('button', name='Réessayer')
+        retry.wait_for()
+        assert 'Démarrage impossible. Tes données restent sur cet appareil.' in page.locator('body').inner_text()
+        assert stored(page) == data
+        assert page.evaluate('getComputedStyle(document.body).color') == 'rgb(255, 209, 152)'
+        assert retry.bounding_box()['height'] >= 48
+        page.screenshot(path=str(SHOTS / 'engine-missing-393.png'))
         page.unroute('**/astra_core.wasm')
-        # A temporary failure must not decide for the next start.
-        page.reload()
+        retry.click()
         page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
-        assert engine().startswith('astra-core')
-
-
-@scenario
-def rust_failure_while_starting_falls_back_once(app):
-    page = app()
-    page.add_init_script("""addEventListener('DOMContentLoaded', () => {
-      const engine = window.ASTRA_ENGINE, chart = engine.natalChart
-      engine.natalChart = (...args) => {
-        if (engine.engineId().startsWith('astra-core')) throw Error('Calcul Rust indisponible')
-        return chart(...args)
-      }
-    })""")
-    page.reload()
-    page.locator('nav [data-do="go:jour"][aria-current="page"]').wait_for()
-    assert page.evaluate('window.ASTRA_ENGINE.engineId()').startswith('astronomy-engine')
-    page.locator('#gear').click()
-    assert 'a échoué' in page.locator('#engineOption [role=status]').inner_text()
+        assert stored(page) == data
 
 
 @scenario

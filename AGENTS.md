@@ -13,7 +13,7 @@ This file is intentionally self-contained and provider-neutral. Any coding agent
 ## Non-negotiable behavior
 
 - ASTRA is a working product, not a landing page. Preserve workflows and data.
-- The default application engine is Rust, in every build. The JavaScript engine remains as a temporary fallback until #56; do not remove it before its acceptance gates pass.
+- The only application engine is Rust. The `astronomy-engine` package is a development dependency: the independent reference for tests and the source of generated tables. Never import it from application code.
 - Do not invent natal angles or houses when the birth time is unknown.
 - Preserve precise planetary positions, historical timezone behavior, polar fallback labels, `astra-public-v1` storage, JSON exports and user journals.
 - Preserve responsive and accessible behavior, including 320 px, keyboard, touch and reduced motion.

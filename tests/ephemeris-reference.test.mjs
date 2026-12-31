@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './engine.mjs';
 import { readFileSync } from 'node:fs';
 import { angularDistance } from '../astro/core.mjs';
 import { moonPhase, tropicalLongitude } from '../astro/runtime.mjs';
@@ -24,7 +25,7 @@ function referenceLongitude(ms, ra, dec) {
   return (longitude + 360) % 360;
 }
 
-test('DE405 sample: derived reference values and current JS longitude baseline', () => {
+test('DE405 sample: derived reference values and engine longitude baseline', () => {
   const positions = rows('de405-2026-positions.csv');
   assert.equal(positions.length, 8);
   const max = {Sun: 0, Moon: 0};
@@ -42,10 +43,10 @@ test('DE405 sample: derived reference values and current JS longitude baseline',
       assert.ok(error < 10, body + ' ' + day + ': ' + error + ' arcsec');
     }
   }
-  console.log('Legacy JS DE405 sample max error (arcsec):', max);
+  console.log('Engine DE405 sample max error (arcsec):', max);
 });
 
-test('DE405 sample: all four published phase-angle events match legacy JS', () => {
+test('DE405 sample: all four published phase-angle events match the engine', () => {
   const phases = rows('de405-2026-phases.csv');
   assert.equal(phases.length, 4);
   for (const [date, rawMs, rawPhase] of phases) {
@@ -57,7 +58,7 @@ test('DE405 sample: all four published phase-angle events match legacy JS', () =
   }
 });
 
-test('legacy golden fixture remains tied to the active JS engine', () => {
+test('legacy golden fixture still matches the engine', () => {
   const values = rows('legacy-ephemeris-positions.csv');
   assert.equal(values.length, 12);
   for (const [date, rawMs, sun, moon, phase] of values) {

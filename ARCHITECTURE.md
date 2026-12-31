@@ -13,17 +13,16 @@ Android WebView / browser
 Rust core (rust/astra-core/)
   -> pure geometry and compatibility calculations
   -> native tests and WebAssembly parity tests
-  -> default engine in every build
-  -> JavaScript engine kept as a temporary fallback
+  -> the only numerical engine, packaged in every build
 ```
 
-ASTRA currently distributes an Android WebView shell and a browser UI. The app calculates positions, houses and sky events in Rust. The former JavaScript engine is a temporary fallback and settings choice. [The ephemeris provider](astro/ephemeris-provider.mjs) is the only place where that choice is made; see [the engine contract](docs/rust-core-contract.md#default-engine-and-fallback). Migration to Rust is **incremental and test-first**; aspects, houses other than Placidus and sign rules are still JavaScript.
+ASTRA currently distributes an Android WebView shell and a browser UI. The app calculates positions, houses and sky events in Rust. [The ephemeris provider](astro/ephemeris-provider.mjs) is its only caller; see [the engine contract](docs/rust-core-contract.md#application-engine). Migration to Rust is **incremental and test-first**; aspects, houses other than Placidus and sign rules are still JavaScript.
 
 ## Module ownership
 
 | Path | Responsibility | Boundaries |
 | --- | --- | --- |
-| `astro/` | Engine provider, former JavaScript engine, natal chart calculations, runtime adapters | No UI composition or user secrets. |
+| `astro/` | Engine provider, natal chart calculations, runtime adapters | No UI composition or user secrets. |
 | `rust/astra-core/` | Pure typed Rust math, house geometry, aspects and experimental WASM ABI | No Android, WebView, network, persistent storage or UI dependencies. |
 | `app/src/main/assets/` | Web UI, styles, presentation and application interaction | Preserve model/geometry precision and accessibility; do not duplicate astronomical formulas. |
 | `app/src/main/java/` | Android platform shell and WebView integration | Keep platform and lifecycle code separate from astronomical math. |
@@ -39,7 +38,7 @@ Android runtime packaging is owned by [app/runtime-assets.txt](app/runtime-asset
 
 ## Engine dependency enforcement
 
-The flat JavaScript engine modules in `astro/` may import other existing local `.mjs` modules using explicit `./` paths, and the approved external package `astronomy-engine`. Module dependency cycles are forbidden. This rule protects the engine from UI, platform, test and build-tool coupling.
+The flat JavaScript engine modules in `astro/` may import other existing local `.mjs` modules using explicit `./` paths, and no external package. Module dependency cycles are forbidden. This rule protects the engine from UI, platform, test and build-tool coupling.
 
 [`tests/architecture-boundaries.test.mjs`](tests/architecture-boundaries.test.mjs) uses the existing esbuild resolver to examine every top-level engine module, including modules not reachable from the runtime entry point. It checks resolved import specifiers (including re-exports and literal dynamic imports), rejects imports outside the boundary, and reports cycles. Negative fixtures exercise the rule. The test runs with `npm test` in the Android preview workflow; it does not generate production assets.
 

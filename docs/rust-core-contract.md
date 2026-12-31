@@ -1,6 +1,6 @@
 # R1 — ASTRA Core engine contract
 
-**Status:** default application engine, with [JavaScript as a temporary fallback](#default-engine-and-fallback). R0 retains its scalar ABI version 1 and numerical rules. R1 adds validated types without changing the ABI, stored data or current JavaScript exports. No new Cargo dependency is introduced.
+**Status:** the only [application engine](#application-engine). R0 retains its scalar ABI version 1 and numerical rules. R1 adds validated types without changing the ABI, stored data or current JavaScript exports. No new Cargo dependency is introduced.
 
 The [astronomical engine validity envelope](rust-astronomical-envelope.md) distinguishes this prototype UTC domain from JPL dynamical coverage, actual UI/search margins and unavailable capabilities; it does not widen R1.
 
@@ -24,7 +24,7 @@ Polar coordinates are valid inputs, not a guarantee that Placidus houses are ava
 
 ## Analytical ephemeris
 
-`analytical_ephemeris` ports the Astronomy Engine 2.1.19 paths used by `astro/runtime.mjs`: apparent geocentric longitude for the ten bodies, moon phase and Greenwich apparent sidereal time. It keeps the model of the active engine, so the two implementations can be compared directly and any difference is a porting defect. It has the accuracy of that engine, measured in the [position matrix comparison](jpl-position-matrix-comparison.md), and is not an independent reference.
+`analytical_ephemeris` ports the Astronomy Engine 2.1.19 paths that the application used before: apparent geocentric longitude for the ten bodies, moon phase and Greenwich apparent sidereal time. It keeps the same model, so the two implementations can be compared directly and any difference is a porting defect. It has the accuracy of that package, measured in the [position matrix comparison](jpl-position-matrix-comparison.md), and is not an independent reference.
 
 This model serves the first integration experiments ([#53](https://github.com/volcoce/Astra/issues/53)–[#55](https://github.com/volcoce/Astra/issues/55)) because it needs no kernel file and covers every date the application can request. DE440s remains the candidate for a later accuracy improvement. No kernel becomes a silent fallback for the other model.
 
@@ -48,22 +48,22 @@ The scalar WASM exports are additive to ABI version 1 and return NaN for unsuppo
 
 The planetary series and Pluto states in `analytical_tables.rs` are generated from the locked npm package by `node scripts/generate-ephemeris-tables.mjs`; `npm test` fails if they differ. WASM parity compares 4,097 instants across the whole domain, within 1e-7 degrees (hours for sidereal time).
 
-## Default engine and fallback
+## Application engine
 
-`astro/ephemeris-provider.mjs` owns the engine choice. It is the only application module that imports `astronomy-engine`. It supplies body longitudes, moon phase, lit fraction and quarters, rise, set and culmination, and Placidus houses with their angles to `astro/runtime.mjs`. Everything built on them follows the choice: natal chart, daily sky, sign changes and aspects.
+`astro/ephemeris-provider.mjs` is the only application module that calls the Rust module. It supplies body longitudes, moon phase, lit fraction and quarters, rise, set and culmination, and Placidus houses with their angles to `astro/runtime.mjs`. Natal chart, daily sky, sign changes and aspects are built on them.
 
-- Rust is the default in every build. The interface loads `astra_core.wasm` before the first screen, checks ABI version 1, ephemeris version 1 and the required exports, then selects Rust. In Node, JavaScript is active until a caller selects Rust.
-- Still JavaScript with either engine: aspect selection, retrograde and sign-change rules, equal and whole-sign divisions, civil time.
-- An unsupported Rust value throws. It is never replaced by a JavaScript value for one calculation. If loading or startup fails, the former engine runs until the next start and settings say so. The failure is not stored, so the next start tries Rust again.
-- Settings keep a choice of the former engine during the transition, stored under `astra-engine-test`, outside `astra-public-v1` and backups. Calculated positions are not stored, so switching needs no migration.
+- The page loads `astra_core.wasm` before the first screen, then checks ABI version 1, ephemeris version 1 and the required exports. If any step fails, the app shows its startup error with a retry button. Saved data is not touched.
+- An unsupported value throws. No other engine replaces it.
+- Still JavaScript: aspect selection, retrograde and sign-change rules, equal and whole-sign divisions, civil time.
+- `tests/reference-engine.mjs` keeps the former calculations as an independent reference for the parity tests. It is not bundled or packaged.
 
-Retire this double path when [#56](https://github.com/volcoce/Astra/issues/56) removes the replaced JavaScript calculations. Galaxy A15 measurements ([#54](https://github.com/volcoce/Astra/issues/54)) are still required before a release.
+Rollback: revert the change that removed the JavaScript engine. Calculated positions are not stored, so no migration is needed. Galaxy A15 measurements ([#54](https://github.com/volcoce/Astra/issues/54)) are still required before a release.
 
 ## Existing JavaScript API inventory
 
 - `astro/core.mjs`: `mod`, `signed`, `angularDistance`, `BODY_IDS`, `ASPECTS`, `TARGETS`, `lahiriApprox`, `zodiacLongitude`, `signNames`, `locationLabel`, `formatSign`, `wallFields`, `localToUtc`, `isoDay`, `validateProfile`.
 - `astro/runtime.mjs`: `BODIES`, `BODY_FR`, `TRANSIT_ORB_POLICY`, `automaticTransitOrb`, `tropicalLongitude`, `longitude`, `natalChart`, `transitSnapshot`, `moonPhase`, `moonIlluminatedFraction`, `nextMoonQuarter`, `moonQuarters`, `nextCrossing`, `nextCulmination`, `dailySky`, `sunSignIngress`, `moonSignChanges`, `upcomingMoonPhases`, `transitContactWindow`, `compositeMidpoints`, `secondaryProgressions`, `calculateMonth`. It also re-exports the presentation and domain functions described below.
-- `astro/natal.mjs`: `tropicalHouses`, `houseOf`, `natalAspects`, `HOUSE_SYSTEMS`, `selectHouseSystem`.
+- `astro/natal.mjs`: `houseOf`, `natalAspects`, `HOUSE_SYSTEMS`, `selectHouseSystem`.
 - `astro/chart-layout.mjs`: `MIN_LABEL_SPACING_DEGREES`, `layoutPlanetLabels`, `groupWheelPlanets`.
 - `astro/natal-learning.mjs`: `NATAL_ASPECT_FILTERS`, `describeNatalPillar`, `natalDistribution`, `natalDignities`, `formatSignExact`, `formatOrbExact`, `filterNatalAspects`, `describeNatalPlanet`, `describeNatalHouse`, `describeNatalAspect`.
 - `astro/places.mjs`: `GEOCODING_PROVIDER`, `GEOCODING_ENDPOINT`, `normalizePlace`, `searchCities`.

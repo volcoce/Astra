@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createRustProvider, engineId, loadRustEngine, selectEngine} from '../astro/ephemeris-provider.mjs'
+import {activeProvider, createRustProvider, engineId, loadEngine} from '../astro/ephemeris-provider.mjs'
 
 const exportsStub = {
   astra_abi_version: () => 1, astra_ephemeris_version: () => 1,
@@ -11,17 +11,14 @@ const exportsStub = {
 }
 const at = new Date('2026-01-01T12:00:00Z')
 
-test('JavaScript is the default engine and Rust needs an explicit load', () => {
-  assert.equal(engineId(), 'astronomy-engine@2.1.19')
-  assert.throws(() => selectEngine('rust'), /non chargé/)
-  assert.throws(() => selectEngine('other'), /inconnu/)
-  assert.equal(engineId(), 'astronomy-engine@2.1.19')
-})
-
-test('a corrupt module is rejected without changing the engine', async () => {
-  await assert.rejects(loadRustEngine(new Uint8Array([1, 2, 3])))
-  assert.throws(() => selectEngine('rust'), /non chargé/)
-  assert.equal(engineId(), 'astronomy-engine@2.1.19')
+test('nothing is calculated before the engine is loaded, and a corrupt module stays unused', async () => {
+  assert.throws(() => activeProvider(), /non chargé/)
+  await assert.rejects(loadEngine(new Uint8Array([1, 2, 3])))
+  assert.throws(() => activeProvider(), /non chargé/)
+  await import('./engine.mjs')
+  assert.equal(engineId(), 'astra-core@ephemeris-1')
+  await assert.rejects(loadEngine(new Uint8Array([1, 2, 3])))
+  assert.equal(engineId(), 'astra-core@ephemeris-1')
 })
 
 test('the Rust adapter checks versions and exports', () => {
@@ -30,7 +27,7 @@ test('the Rust adapter checks versions and exports', () => {
   assert.throws(() => createRustProvider({...exportsStub, astra_moon_phase: undefined}), /astra_moon_phase/)
 })
 
-test('unsupported Rust values throw instead of using JavaScript', () => {
+test('unsupported Rust values throw', () => {
   const missing = createRustProvider({...exportsStub, astra_body_longitude: () => NaN, astra_sidereal_time: () => NaN})
   assert.throws(() => missing.tropicalLongitude('Sun', at), /indisponible/)
   assert.throws(() => missing.houses(at, 48, 2), /indisponible/)

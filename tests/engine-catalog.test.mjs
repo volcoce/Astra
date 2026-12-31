@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './engine.mjs';
 import { ASPECTS, TARGETS } from '../astro/core.mjs';
 import { ASPECT_BODIES, ASPECT_MODES, ASPECT_NAMES } from '../astro/aspect-readings.mjs';
 import { BODIES, BODY_FR, NATAL_ASPECT_FILTERS, natalDistribution, transitContactWindow } from '../astro/runtime.mjs';

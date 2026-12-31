@@ -101,6 +101,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 #app{--paper:#fff9ed;--fg:#30213c;--muted:#674961;--berry:#912349;--soft:#f7e4dc;--line:#89637c;--rule:#ddc3ba;--on:#ffadb8;--active:#fcd4d4;--bt:var(--astra-native-inset-bottom,env(safe-area-inset-bottom,0px));--tp:var(--astra-native-inset-top,env(safe-area-inset-top,0px));color-scheme:light}
 #app.night{--paper:#30243e;--fg:#fff5e0;--muted:#e4cbe0;--berry:#ffafbe;--soft:#47334f;--line:#cfb1cc;--rule:#6b526d;--active:#613a54;color-scheme:dark}
 html,body{height:100%;margin:0}body{display:grid;place-items:center;background:#20182c;font:700 15px/1.35 Nunito,sans-serif}
+body[data-start=failed]{align-content:center;gap:20px;padding:24px;box-sizing:border-box;color:var(--p2);text-align:center}
+body[data-start=failed] button{min-height:48px;padding:0 24px;border:2px solid;border-radius:24px;color:inherit}
 #app{width:min(100vw,480px);height:100vh;height:100dvh;isolation:isolate;position:relative;display:flex;flex-direction:column;background:var(--sky);transition:background .6s;overflow:hidden;color:var(--fg)}
 button,input,textarea,select{font:inherit;color:inherit}button{background:none;border:0;padding:0;cursor:pointer;min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:6px;touch-action:manipulation;user-select:none;-webkit-user-select:none;border-radius:16px;transition:background-color .18s,transform .15s}
 button:active{transform:scale(.97)}button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--fg);outline-offset:-3px;box-shadow:inset 0 0 0 5px var(--paper)}

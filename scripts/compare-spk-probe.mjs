@@ -2,6 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { angularDistance, mod } from '../astro/core.mjs';
 import { moonPhase, tropicalLongitude } from '../astro/runtime.mjs';
+import { useEngine } from '../astro/ephemeris-provider.mjs';
+import { referenceEngine } from '../tests/reference-engine.mjs';
+
+useEngine(referenceEngine);
 const paths = process.argv.slice(2);
 if (paths.length !== 2) throw Error('Expected DE440s and DE442s state CSVs');
 const read = path => readFileSync(path, 'utf8').trim().split(/\r?\n/).map(line => line.split(',').map(Number));

@@ -35,9 +35,6 @@ async function inspectEngine(directory) {
           if (!graph.has(source)) {
             return { errors: [{ text: 'Unexpected importer: ' + args.importer }] };
           }
-          if (args.path === 'astronomy-engine') {
-            return { path: args.path, external: true };
-          }
           if (!args.path.startsWith('./') || !graph.has(target)) {
             return { errors: [{ text: source + ' imports outside engine boundary: ' + args.path }] };
           }
@@ -77,11 +74,11 @@ test('every JavaScript engine module respects the import boundary and is acyclic
   assert.ok(graph.has('runtime.mjs'), 'Missing browser engine entry point');
 });
 
-test('architecture check accepts shared dependencies and the approved external package', async t => {
+test('architecture check accepts shared dependencies', async t => {
   const directory = await fixture(t, {
     'a.mjs': 'import { x } from "./shared.mjs"; export { x };',
     'b.mjs': 'export { x } from "./shared.mjs";',
-    'shared.mjs': 'import "astronomy-engine"; export const x = 1;'
+    'shared.mjs': 'export const x = 1;'
   });
   const graph = await inspectEngine(directory);
   assert.deepEqual([...graph.get('a.mjs')], ['shared.mjs']);
@@ -108,8 +105,10 @@ test('architecture check rejects a parent-directory import', async t => {
 });
 
 test('architecture check rejects unapproved packages', async t => {
-  const directory = await fixture(t, { 'a.mjs': 'import "node:fs";' });
-  await assert.rejects(inspectEngine(directory), /outside engine boundary: node:fs/);
+  for (const name of ['node:fs', 'astronomy-engine']) {
+    const directory = await fixture(t, { 'a.mjs': `import "${name}";` });
+    await assert.rejects(inspectEngine(directory), new RegExp('outside engine boundary: ' + name));
+  }
 });
 
 test('architecture check rejects a missing local module', async t => {
