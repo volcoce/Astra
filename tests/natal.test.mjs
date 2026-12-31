@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tropicalHouses,selectHouseSystem,houseOf,natalAspects} from '../astro/natal.mjs';
+import './engine.mjs';
+import {activeProvider} from '../astro/ephemeris-provider.mjs';
+import {selectHouseSystem,houseOf,natalAspects} from '../astro/natal.mjs';
+import {tropicalHouses as referenceHouses} from './reference-engine.mjs';
+const tropicalHouses=(date,latitude,longitude)=>activeProvider().houses(date,latitude,longitude);
 const angularError=(a,b)=>Math.abs(((a-b+540)%360)-180);
 const fixtures=[
   // Reference tropical Placidus cusps from Swiss Ephemeris 2.10, rounded.
@@ -13,14 +17,14 @@ const fixtures=[
   {date:'2000-06-01T00:00:00Z',lat:-35,lon:149,gast:16.65213287099461,
     cusps:[110.8032,151.6,190.62,221.2106,245.44,267.26,290.8032,331.6,10.62,41.2106,65.44,87.26]}
 ];
-for(const f of fixtures)test('Placidus tropical: '+f.date+' / '+f.lat,()=>{
-  const h=tropicalHouses(new Date(f.date),f.lat,f.lon,f.gast);
+for(const f of fixtures)for(const [name,houses] of [['engine',tropicalHouses],['reference',referenceHouses]])test('Placidus tropical, '+name+': '+f.date+' / '+f.lat,()=>{
+  const h=houses(new Date(f.date),f.lat,f.lon,f.gast);
   assert.equal(h.system,'Placidus');assert.equal(h.cusps.length,12);
   f.cusps.forEach((expected,i)=>assert.ok(angularError(h.cusps[i],expected)<0.05,`cusp ${i+1}: ${h.cusps[i]} ≠ ${expected}`));
   for(let i=0;i<12;i++)assert.equal(houseOf(h.cusps[i],h.cusps),i+1);
 });
 test('High latitude does not pretend Placidus is defined',()=>{
-  const h=tropicalHouses(new Date('2026-01-01T12:00:00Z'),78,15,18.7436715743);
+  const h=tropicalHouses(new Date('2026-01-01T12:00:00Z'),78,15);
   assert.equal(h.system,'Maisons égales');assert.equal(h.polarFallback,true);
   assert.equal(houseOf(h.ascendant,h.cusps),1);
 });
@@ -34,7 +38,7 @@ test('Natal aspects are computed from actual individual planetary longitudes',()
 
 test('Equal and Whole Sign houses preserve horizon and meridian while changing cusps',()=>{
   const f=fixtures[1];
-  const base=tropicalHouses(new Date(f.date),f.lat,f.lon,f.gast);
+  const base=tropicalHouses(new Date(f.date),f.lat,f.lon);
   const equal=selectHouseSystem(base,'equal'),whole=selectHouseSystem(base,'whole');
   assert.equal(equal.system,'Maisons égales');
   assert.equal(whole.system,'Signes entiers');
@@ -53,7 +57,7 @@ test('Equal and Whole Sign houses preserve horizon and meridian while changing c
   assert.throws(()=>selectHouseSystem(base,'koch'));
 });
 test('Placidus polar fallback is labelled, explicit Equal is not fallback',()=>{
-  const base=tropicalHouses(new Date('2026-01-01T12:00:00Z'),78,15,18.7436715743);
+  const base=tropicalHouses(new Date('2026-01-01T12:00:00Z'),78,15);
   assert.equal(selectHouseSystem(base,'placidus').polarFallback,true);
   assert.equal(selectHouseSystem(base,'equal').polarFallback,false);
 });

@@ -2,9 +2,7 @@ import shell from './shell.html'
 import {editBirth} from './profile.mjs'
 import {civilDayEdges} from './civil-day.mjs'
 import {readState, updateState, loadJournal, mergeJournal, clearJournal} from './storage.mjs'
-import {abandonRust, forgetEngine, restoreEngine, showEngineOption} from './engine-option.mjs'
 
-window.ASTRA_ENGINE_OPTION={restore:restoreEngine,abandon:abandonRust}
 window.startAstra=function(E){
 let savedProfile=null, appearance='system'
 try {
@@ -703,10 +701,7 @@ function birthEditor(){
  }})
 }
 function settings(){
- popup('Paramètres',btn('profile',profile?'Modifier ma naissance':'Saisir ma naissance','outline')+'<h3 class="gap">Thème</h3>'+seg('paper',['Système','Clair','Sombre'],themeChoice)+'<h3 class="sep">Ambiance du ciel</h3>'+btn('scene:0','Automatique · Soleil à Paris',scene?'outline':'solid','',press(!scene))+'<div class="seg skyTimes" role="group" aria-label="Ambiance du ciel">'+times.map((q,i)=>btn('scene:'+(i+1),q,'','',press(scene===i+1))).join('')+'</div>'+(until?btn('sim','Arrêter l’aperçu','outline','','id="sim"'):btn('sim','24 h en 24 secondes','outline','','id="sim"')+btn('cycle','Cycle lunaire en 18 secondes','outline'))+'<p class="muted sep">Heure de Paris · Les autres dates sont consultées à midi. Thème tropical · Données sur cet appareil.</p>'+btn('backup','Sauvegarder mes données','outline')+btn('restore','Restaurer une sauvegarde','outline')+btn('resetAll','Effacer mes données','outline')+'<div id="engineOption"></div>')
- showEngineOption({E,dialog:dlg,seg,dates:()=>[new Date(),new Date(chart.birth)],refresh(){
-  chart=E.natalChart(profile||EXAMPLE);cache.clear();draw(false,true)
- }})
+ popup('Paramètres',btn('profile',profile?'Modifier ma naissance':'Saisir ma naissance','outline')+'<h3 class="gap">Thème</h3>'+seg('paper',['Système','Clair','Sombre'],themeChoice)+'<h3 class="sep">Ambiance du ciel</h3>'+btn('scene:0','Automatique · Soleil à Paris',scene?'outline':'solid','',press(!scene))+'<div class="seg skyTimes" role="group" aria-label="Ambiance du ciel">'+times.map((q,i)=>btn('scene:'+(i+1),q,'','',press(scene===i+1))).join('')+'</div>'+(until?btn('sim','Arrêter l’aperçu','outline','','id="sim"'):btn('sim','24 h en 24 secondes','outline','','id="sim"')+btn('cycle','Cycle lunaire en 18 secondes','outline'))+'<p class="muted sep">Heure de Paris · Les autres dates sont consultées à midi. Thème tropical · Données sur cet appareil.</p>'+btn('backup','Sauvegarder mes données','outline')+btn('restore','Restaurer une sauvegarde','outline')+btn('resetAll','Effacer mes données','outline'))
 }
 function nuance(n){
  shadeMood=n
@@ -844,7 +839,7 @@ document.addEventListener('click',e=>{
    clearTimeout(pendingWrite);pendingWrite=null
    localStorage.removeItem('astra-hybrid-journal-v1')
    localStorage.removeItem('astra-public-v1')
-   forgetEngine()
+   localStorage.removeItem('astra-engine-test') // Engine choice of former previews.
    location.reload()
   }
   return

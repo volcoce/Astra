@@ -12,12 +12,14 @@ Export a backup before uninstalling a previous build. Keep the JSON file private
 
 ## Quick start
 
-To run ASTRA in a browser, use Node.js 24.15 or later in the 24.x series and npm.
+To run ASTRA in a browser, use Node.js 24.15 or later in the 24.x series, npm and [rustup](https://rustup.rs/). The Rust stages install the pinned toolchain and build the calculation engine.
 
 ```bash
 git clone https://github.com/volcoce/Astra.git
 cd Astra
 npm ci
+bash scripts/validate.sh rust-toolchain
+bash scripts/validate.sh rust-assets
 npm run dev
 ```
 

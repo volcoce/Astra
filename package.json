@@ -17,10 +17,8 @@
     "test:ui:final": "python tests/ui-final-matrix.py",
     "dev:ui": "npm run build:css && node scripts/dev-server.mjs"
   },
-  "dependencies": {
-    "astronomy-engine": "2.1.19"
-  },
   "devDependencies": {
+    "astronomy-engine": "2.1.19",
     "axe-core": "4.10.3",
     "esbuild": "0.25.12",
     "postcss": "8.5.33",

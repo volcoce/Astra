@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
+import './engine.mjs';
 import {BODY_FR,natalChart,transitSnapshot,calculateMonth,moonPhase,automaticTransitOrb,upcomingMoonPhases,transitContactWindow,secondaryProgressions,compositeMidpoints,dailySky,sunSignIngress,moonSignChanges,longitude,tropicalLongitude} from '../astro/runtime.mjs';
 import {isoDay} from '../astro/core.mjs';
 const p={date:'1994-05-12',time:'18:40',timezone:'Europe/Paris',latitude:48.85,longitude:2.35,fold:null};

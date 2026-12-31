@@ -1,39 +1,15 @@
 /**
- * The single boundary between the application and its numerical engine.
- * The interface selects Rust at startup; JavaScript is active until then, and
- * whenever Rust was not selected. An unsupported Rust value throws and never
- * falls back to the other engine for one calculation.
+ * The single boundary between the application and its numerical engine, the
+ * Rust module. Nothing can be calculated before it is loaded, and an
+ * unsupported value throws.
  */
-import * as Astronomy from 'astronomy-engine';
-import {BODY_IDS, angularDistance} from './core.mjs';
-import {tropicalHouses} from './natal.mjs';
+import {BODY_IDS} from './core.mjs';
 
-// Each engine's code for the same horizon event.
-const CROSSINGS=Object.freeze({rise:{sign:1,code:0},set:{sign:-1,code:1}});
-const observer=({latitude,longitude,height})=>new Astronomy.Observer(latitude,longitude,height);
-const javascript=Object.freeze({
-  id:'astronomy-engine@2.1.19',
-  tropicalLongitude(body,date) {
-    if(body==='Moon') return Astronomy.EclipticGeoMoon(date).lon;
-    // IMPORTANT: EclipticLongitude() is heliocentric! We need GeoVector -> Ecliptic().
-    return Astronomy.Ecliptic(Astronomy.GeoVector(body,date,true)).elon;
-  },
-  moonPhase:date=>Astronomy.MoonPhase(date),
-  moonIlluminatedFraction:date=>Astronomy.Illumination('Moon',date).phase_fraction,
-  nextMoonQuarter(date) {
-    const {quarter,time}=Astronomy.SearchMoonQuarter(date);
-    return {quarter,at:time.date};
-  },
-  nextCrossing:(body,place,event,date,limitDays)=>
-    Astronomy.SearchRiseSet(body,observer(place),CROSSINGS[event].sign,date,limitDays)?.date??null,
-  nextCulmination:(body,place,date)=>Astronomy.SearchHourAngle(body,observer(place),0,date).time.date,
-  houses:(date,latitude,longitude)=>tropicalHouses(date,latitude,longitude,Astronomy.SiderealTime(date))
-});
-
+const CROSSINGS=Object.freeze({rise:0,set:1});
 const RUST_ABI=1,RUST_EPHEMERIS=1;
-let active=javascript,rust=null;
+let active=null;
 
-/** Wrap the experimental scalar WASM exports of rust/astra-core. */
+/** Wrap the scalar WASM exports of rust/astra-core. */
 export function createRustProvider(exports) {
   const finite=value=>{
     if(!Number.isFinite(value))throw Error('Calcul Rust indisponible pour ces données');
@@ -60,7 +36,7 @@ export function createRustProvider(exports) {
     nextMoonQuarter:date=>({quarter:call('astra_next_moon_quarter',date.getTime(),0),
       at:new Date(call('astra_next_moon_quarter',date.getTime(),1))}),
     nextCrossing(body,place,event,date,limitDays) {
-      const at=exports.astra_next_crossing(bodyIndex(body),...site(place),CROSSINGS[event].code,date.getTime(),limitDays);
+      const at=exports.astra_next_crossing(bodyIndex(body),...site(place),CROSSINGS[event],date.getTime(),limitDays);
       // Positive infinity is a valid answer: no such event in the window.
       return at===Infinity?null:new Date(finite(at));
     },
@@ -75,26 +51,15 @@ export function createRustProvider(exports) {
   });
 }
 
-/** Compile and check the Rust engine without selecting it. */
-export async function loadRustEngine(bytes) {
+/** Compile, check and use the Rust module. A rejected module changes nothing. */
+export async function loadEngine(bytes) {
   const {instance}=await WebAssembly.instantiate(bytes,{});
-  rust=createRustProvider(instance.exports);
+  useEngine(createRustProvider(instance.exports));
 }
-export function selectEngine(name) {
-  if(name==='rust') {
-    if(!rust)throw Error('Moteur Rust non chargé');
-    active=rust;
-  } else if(name==='javascript')active=javascript;
-  else throw Error('Moteur inconnu');
+/** Parity tests also pass their reference engine here. */
+export function useEngine(provider) {active=provider;}
+export function activeProvider() {
+  if(!active)throw Error('Moteur de calcul non chargé');
+  return active;
 }
-export const engineId=()=>active.id;
-export const activeProvider=()=>active;
-
-/** Largest angular gap, in degrees, between both engines at these instants. */
-export function compareEngines(dates) {
-  if(!rust)throw Error('Moteur Rust non chargé');
-  return Math.max(...dates.flatMap(date=>[
-    angularDistance(rust.moonPhase(date),javascript.moonPhase(date)),
-    ...BODY_IDS.map(body=>angularDistance(rust.tropicalLongitude(body,date),javascript.tropicalLongitude(body,date)))
-  ]));
-}
+export const engineId=()=>activeProvider().id;

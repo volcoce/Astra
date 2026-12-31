@@ -104,7 +104,6 @@ for (const filename of readdirSync('astro').filter((name) => name.endsWith('.mjs
   const source = readFileSync('astro/' + filename, 'utf8');
   for (const match of source.matchAll(/^\s*import\s+(?:[^'"\n]*?\s+from\s+)?['"]([^'"]+)['"]/gm)) {
     const specifier = match[1];
-    if (specifier === 'astronomy-engine') continue;
     if (!specifier.startsWith('./') || specifier.includes('..') ||
         !specifier.endsWith('.mjs') || !existsSync(resolve('astro', specifier))) {
       errors.push('astro/' + filename + ' imports outside the engine boundary: ' + specifier);

@@ -56,7 +56,7 @@ python tests/visual-regression.py
 
 ## Rust core
 
-The app uses the [Rust core](rust-core-contract.md#default-engine-and-fallback) by default. To get it in the browser, install the Rust toolchain below, then run `bash scripts/validate.sh rust-assets`. Without that file the app starts with the former JavaScript engine.
+The app calculates only with the [Rust core](rust-core-contract.md#application-engine). Before you open it in a browser or run `npm test`, install the Rust toolchain below, then run `bash scripts/validate.sh rust-assets`. Without that file the app shows its startup error.
 
 With rustup installed, run the following stages to install Rust 1.85.1, rustfmt, Clippy and the `wasm32-unknown-unknown` target, then compare the compiled module with JavaScript.
 

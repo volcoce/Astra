@@ -4,13 +4,16 @@ import { readFile } from 'node:fs/promises';
 import * as Astronomy from 'astronomy-engine';
 import { BODY_IDS, mod, signed, angularDistance, lahiriApprox, zodiacLongitude } from '../astro/core.mjs';
 import { dailySky, longitude, moonPhase, moonQuarters, moonSignChanges, natalChart, sunSignIngress, nextCrossing, nextCulmination, moonIlluminatedFraction, calculateMonth } from '../astro/runtime.mjs';
-import { loadRustEngine, selectEngine } from '../astro/ephemeris-provider.mjs';
+import { activeProvider, loadEngine, useEngine } from '../astro/ephemeris-provider.mjs';
+import { referenceEngine, tropicalHouses } from './reference-engine.mjs';
 
-import { natalAspects, selectHouseSystem, houseOf, tropicalHouses } from '../astro/natal.mjs';
+import { natalAspects, selectHouseSystem, houseOf } from '../astro/natal.mjs';
 
 const file = new URL('../rust/target/wasm32-unknown-unknown/release/astra_core.wasm', import.meta.url);
 const { instance } = await WebAssembly.instantiate(await readFile(file), {});
 const wasm = instance.exports;
+// Expected values come from the reference unless a test selects Rust.
+useEngine(referenceEngine);
 const angles = [-720, -360, -180, -0.001, -0, 0, 0.001, 29.999, 30, 179.999, 180, 359.999, 360, 720];
 for (let i = 0; i < 256; i++) angles.push(((i * 7919) % 144001 - 72000) / 100);
 const dates = ['1900-01-01T00:00:00Z', '1950-06-15T12:00:00Z', '2000-01-01T12:00:00Z', '2050-06-15T00:00:00Z', '2100-12-31T23:59:59Z'].map(v => new Date(v));
@@ -105,7 +108,7 @@ test('R2.2: equal and whole-sign cusps and house membership match legacy JS', ()
 });
 
 
-test('Placidus, ASC and MC agree with the existing JS engine across dates and latitudes', () => {
+test('Placidus, ASC and MC agree with the JS reference across dates and latitudes', () => {
   const fixtures = [
     ['2006-08-22T07:23:00Z', 43.6045, 1.444, 5.4144312391291],
     ['1994-05-12T16:40:00Z', 48.85, 2.35, 8.014798919353073],
@@ -180,7 +183,7 @@ test('Placidus, ASC and MC agree with the existing JS engine across dates and la
 });
 
 
-test('All ten bodies, moon phase and sidereal time match the active JS engine', () => {
+test('All ten bodies, moon phase and sidereal time match the JS reference', () => {
   assert.equal(wasm.astra_ephemeris_version(), 1);
   // UTC domain with the application's search margins (docs/rust-astronomical-envelope.md).
   const min = Date.UTC(1900, 0, 1) - 731 * 86400000 - 3600000;
@@ -216,7 +219,7 @@ test('All ten bodies, moon phase and sidereal time match the active JS engine', 
 });
 
 
-test('Quarters, lit fraction, rise, set and culmination match the active JS engine', () => {
+test('Quarters, lit fraction, rise, set and culmination match the JS reference', () => {
   const min = -2272150800000, max = 4197142799999, count = 600;
   const seen = { quarter: 0, event: 0, absent: 0, polar: 0, culmination: 0 };
   let worst = 0, worstLit = 0;
@@ -272,16 +275,17 @@ test('Quarters, lit fraction, rise, set and culmination match the active JS engi
 });
 
 
-test('Application results are the same with either engine', async () => {
-  await loadRustEngine(await readFile(file));
+test('Application results are the same with Rust and the JS reference', async () => {
+  await loadEngine(await readFile(file));
+  const rust = activeProvider();
   const both = compute => {
     try {
-      selectEngine('javascript');
+      useEngine(referenceEngine);
       const expected = compute();
-      selectEngine('rust');
+      useEngine(rust);
       return [expected, compute()];
     } finally {
-      selectEngine('javascript');
+      useEngine(referenceEngine);
     }
   };
   // Same structure, text and booleans; numbers within the house tolerance.

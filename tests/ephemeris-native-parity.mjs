@@ -4,6 +4,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { angularDistance } from '../astro/core.mjs';
 import { moonPhase, tropicalLongitude } from '../astro/runtime.mjs';
+import { useEngine } from '../astro/ephemeris-provider.mjs';
+import { referenceEngine } from './reference-engine.mjs';
+
+useEngine(referenceEngine);
 
 const intervals = 1024n;
 const min = -2208988800000n;
