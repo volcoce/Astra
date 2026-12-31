@@ -18,7 +18,7 @@ use crate::{normalize_angle, zodiac_longitude, Zodiac, J2000_UNIX_MS, MS_PER_DAY
 use std::f64::consts::TAU;
 use std::sync::OnceLock;
 
-type Vector = [f64; 3];
+pub(crate) type Vector = [f64; 3];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EphemerisError {
@@ -28,6 +28,12 @@ pub enum EphemerisError {
     LightTimeNotConverged,
     /// The requested model has no value for this instant.
     Unavailable,
+    /// An event search did not converge.
+    SearchNotConverged,
+    /// Observer height outside the supported range.
+    InvalidHeight,
+    /// Search window that is negative, nonfinite or too long.
+    InvalidWindow,
 }
 
 /// UTC instant including the application's documented search margins.
@@ -61,7 +67,7 @@ impl EphemerisInstant {
     }
 
     /// Civil days from J2000 noon, treated as UT like the JavaScript engine.
-    fn days(self) -> f64 {
+    pub(crate) fn days(self) -> f64 {
         (self.0 - J2000_UNIX_MS) / MS_PER_DAY
     }
 }
@@ -91,24 +97,31 @@ pub fn longitude(at: EphemerisInstant, body: Body, zodiac: Zodiac) -> Result<f64
 /// # Errors
 /// Returns the reason when the angle cannot be computed.
 pub fn moon_phase(at: EphemerisInstant) -> Result<f64, EphemerisError> {
-    let tt = terrestrial_days(at.days());
+    finite(moon_phase_at(at.days()))
+}
+
+pub(crate) fn moon_phase_at(ut: f64) -> f64 {
+    let tt = terrestrial_days(ut);
     let t = tt / 36525.0;
     let nutation = nutation_longitude(t);
     // The original convention uses the geometric Sun here, without light time.
     let sun = ecliptic_of_date(earth_j2000_tt(tt).map(|v| -v), t, nutation);
-    finite(normalize_angle(lunar_longitude(t, nutation) - sun))
+    normalize_angle(lunar_longitude(t, nutation) - sun)
 }
 
 /// Greenwich apparent sidereal time in hours, in `[0, 24)`.
 ///
 /// # Errors
 /// Returns the reason when the time cannot be computed.
+pub fn sidereal_time(at: EphemerisInstant) -> Result<f64, EphemerisError> {
+    finite(sidereal_hours(at.days()))
+}
+
 #[expect(
     clippy::suboptimal_flops,
     reason = "Preserve the reference non-fused floating-point arithmetic order"
 )]
-pub fn sidereal_time(at: EphemerisInstant) -> Result<f64, EphemerisError> {
-    let ut = at.days();
+pub(crate) fn sidereal_hours(ut: f64) -> f64 {
     let t = terrestrial_days(ut) / 36525.0;
     let equinoxes = nutation_longitude(t) / ARCSEC * mean_obliquity(t).cos();
     let rotation = 0.779_057_273_264 + 0.002_737_811_911_354_48 * ut + ut % 1.0;
@@ -116,10 +129,10 @@ pub fn sidereal_time(at: EphemerisInstant) -> Result<f64, EphemerisError> {
     let precession = equinoxes
         + 0.014_506
         + ((((-368e-10 * t - 29_956e-9) * t - 44e-8) * t + 1.391_581_7) * t + 4_612.156_534) * t;
-    finite((precession / 3600.0 + theta).rem_euclid(360.0) / 15.0)
+    (precession / 3600.0 + theta).rem_euclid(360.0) / 15.0
 }
 
-const fn finite(value: f64) -> Result<f64, EphemerisError> {
+pub(crate) const fn finite(value: f64) -> Result<f64, EphemerisError> {
     if value.is_finite() {
         Ok(value)
     } else {
@@ -129,7 +142,7 @@ const fn finite(value: f64) -> Result<f64, EphemerisError> {
 
 /// Geocentric J2000 vector with light time. Both bodies are moved back to the
 /// emission instant, which is how the reference model includes aberration.
-fn apparent_vector(ut: f64, body: Body) -> Result<Vector, EphemerisError> {
+pub(crate) fn apparent_vector(ut: f64, body: Body) -> Result<Vector, EphemerisError> {
     let mut sample = ut;
     for _ in 0..10 {
         let tt = terrestrial_days(sample);
@@ -162,11 +175,11 @@ fn heliocentric(body: Body, tt: f64) -> Result<Vector, EphemerisError> {
     Ok(vsop_to_equatorial(lon % TAU, lat, radius))
 }
 
-fn add([ax, ay, az]: Vector, [bx, by, bz]: Vector) -> Vector {
+pub(crate) fn add([ax, ay, az]: Vector, [bx, by, bz]: Vector) -> Vector {
     [ax + bx, ay + by, az + bz]
 }
 
-fn sub([ax, ay, az]: Vector, [bx, by, bz]: Vector) -> Vector {
+pub(crate) fn sub([ax, ay, az]: Vector, [bx, by, bz]: Vector) -> Vector {
     [ax - bx, ay - by, az - bz]
 }
 
@@ -178,7 +191,7 @@ fn mix(first: Vector, second: Vector, ramp: f64) -> Vector {
     add(scale(first, 1.0 - ramp), scale(second, ramp))
 }
 
-fn square(vector: Vector) -> f64 {
+pub(crate) fn square(vector: Vector) -> f64 {
     vector.iter().map(|v| v * v).sum()
 }
 

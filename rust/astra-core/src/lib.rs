@@ -28,6 +28,7 @@ pub mod jpl_subdaily;
 pub mod jpl_time;
 #[cfg(feature = "jpl-apparent-probe")]
 pub mod jpl_transits;
+pub mod sky_events;
 pub mod spk_probe;
 pub mod time_scales;
 

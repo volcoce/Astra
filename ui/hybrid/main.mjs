@@ -13,7 +13,7 @@ try {
  if(raw.profile){E.validateProfile(raw.profile);savedProfile=raw.profile}
 }catch(error){console.warn(error.message)}
 document.body.innerHTML=shell
-const A=E.Astronomy,zone='Europe/Paris',obs=new A.Observer(48.8566,2.3522,35)
+const zone='Europe/Paris',obs={latitude:48.8566,longitude:2.3522,height:35}
 const EXAMPLE={date:'2000-08-03',time:'09:30',latitude:48.8566,longitude:2.3522,timezone:zone}
 let profile=savedProfile?{...savedProfile,city:savedProfile.place?.label||'Mon profil',unknown:savedProfile.timeKnown===false}:null
 let chart=E.natalChart(profile||EXAMPLE),roman='I II III IV V VI VII VIII IX X XI XII'.split(' ')
@@ -23,13 +23,13 @@ const signAt=l=>sig[Math.floor(E.mod(l)/30)],pos=l=>signAt(l)+' '+Math.floor(l%3
 let day=paris(new Date()),dark=false,view='jour',choice=0,mode=0,full=true
 let cache=new Map()
 function memo(key,fn){if(!cache.has(key))cache.set(key,fn());return cache.get(key)}
-function sunTimes(iso){return memo('s'+iso,()=>{let t=midnight(iso),rise=A.SearchRiseSet('Sun',obs,1,t,1).date,set=A.SearchRiseSet('Sun',obs,-1,t,1).date;return [+rise,+set]})}
+function sunTimes(iso){return memo('s'+iso,()=>{let t=midnight(iso),rise=E.nextCrossing('Sun',obs,'rise',t,1),set=E.nextCrossing('Sun',obs,'set',t,1);return [+rise,+set]})}
 function automatic(now){
 let [a,b]=sunTimes(paris(now)), m=(a+b)/2
 let stops=[[a-4200000,3],[a,0],[Math.min(a+9600000,m),1],[Math.max(b-9600000,m),1],[b,2],[b+4800000,3]]
 for(let n=1;n<stops.length;n++){let [p,f]=stops[n-1],[q,k]=stops[n];if(now<p)break;if(now<=q){let u=(now-p)/(q-p),v=u*u*(3-2*u);return mix(hues[f],hues[k],v)}}return hues[3]}
 function month(x){let first=x.slice(0,8)+'01';return memo('grid'+first,()=>{let t=dateOf(first),prev=(t.getUTCDay()+6)%7,days=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate(),rows=Math.ceil((days+prev)/7),phases={},entries=[],ingress
-let q=A.SearchMoonQuarter(midnight(first));for(let i=0;i<6;i++,q=A.NextMoonQuarter(q)){let key=paris(q.time.date);if(key.slice(0,7)===x.slice(0,7))phases[key]=q.quarter}
+for(let {quarter,at} of E.moonQuarters(midnight(first),6)){let key=paris(at);if(key.slice(0,7)===x.slice(0,7))phases[key]=quarter}
 let start=inc(first,-prev)
 for(let j=0;j<rows*7;j++){
  let date=inc(start,j),outside=date.slice(0,7)!==first.slice(0,7),change=E.sunSignIngress(date,zone),k=Math.floor(E.dailySky(date,zone).sunLongitude/30)
@@ -175,7 +175,7 @@ const clamp01=x=>Math.max(0,Math.min(x,1)),smooth=x=>{x=clamp01(x);return x*x*(3
 let demoMoon=false,priorScene=0,skyState,frameTimer
 function solarClock(d){
  return memo('clock'+d,()=>{
-  const [rise,set]=sunTimes(d),peak=+A.SearchHourAngle('Sun',obs,0,midnight(d)).time.date
+  const [rise,set]=sunTimes(d),peak=+E.nextCulmination('Sun',obs,midnight(d))
   return {rise,set,peak,start:+midnight(d),end:+midnight(inc(d,1))}
  })
 }
@@ -204,8 +204,8 @@ function sky(){
  const phaseTime=preview?time:when(),calendar=view==='cal'&&!preview
  let s=lighting(time,calendar&&lunar,calendar&&!lunar)
  if(cycle)s=lighting(new Date(+midnight(paris(time))+3600000),true,false)
- s.angle=A.MoonPhase(phaseTime)
- s.lit=A.Illumination('Moon',phaseTime).phase_fraction
+ s.angle=E.moonPhase(phaseTime)
+ s.lit=E.moonIlluminatedFraction(phaseTime)
  skyState=s
  app.style.setProperty('--sky',s.bg)
  app.classList.toggle('simulating',preview)
@@ -327,16 +327,16 @@ function arc(time,body='Moon'){
  let cycle=memo('arc'+body+day,()=>{
  let t=midnight(day),events=[]
  for(let i=-1;i<2;i++){
- let start=midnight(inc(day,i)),rise=A.SearchRiseSet(body,obs,1,start,1.3)?.date
+ let start=midnight(inc(day,i)),rise=E.nextCrossing(body,obs,'rise',start,1.3)
  if(!rise||paris(rise)!==inc(day,i))continue
- let peak=A.SearchHourAngle(body,obs,0,rise).time.date,set=A.SearchRiseSet(body,obs,-1,rise,1.3)?.date
+ let peak=E.nextCulmination(body,obs,rise),set=E.nextCrossing(body,obs,'set',rise,1.3)
  if(set)events.push([rise,peak,set])}
  return events})
  let [rise,peak,set]=cycle.find(([a,,b])=>time>=a&&time<=b)||cycle.find(([a,b])=>paris(a)===day||paris(b)===day)||cycle[0]
  let f=Math.max(0,Math.min(1,(time-rise)/(set-rise))),k=(peak-rise)/(set-rise),xx=u=>28+244*u,yy=u=>61-44*(1-((u-k)/(u<k?k:1-k))**2),x=xx(f),y=yy(f)
  let curve='M28 61 Q'+xx(k/2)+' 17 '+xx(k)+' 17 Q'+xx((k+1)/2)+' 17 272 61'
  let below=time<rise||time>set,label=['Lever',sun?'Midi solaire':'Culmination','Coucher'],stamps=[rise,peak,set].map(d=>hm(d)+(paris(d)===day?'':paris(d)<day?' −1 j':' +1 j'))
- let lum=phasePath(A.MoonPhase(time),A.Illumination('Moon',time).phase_fraction,11)
+ let lum=phasePath(E.moonPhase(time),E.moonIlluminatedFraction(time),11)
  let disk=(u,v)=>'<g transform="translate('+u+' '+v+')"'+(below?' opacity=".4"':'')+'>'+(sun?o(0,0,12,Y,'var(--fg)',1.55):o(0,0,12,I,'var(--fg)',1.55)+path(lum,Y,I,0))+'</g>'
  return '<div class="arc" role="group" aria-label="'+(sun?'Passage du Soleil':'Passage de la Lune')+(below?' · sous l’horizon':'')+'">'+svg('<defs><clipPath id="progress"><rect width="'+x+'" height="70"/></clipPath></defs>'+Array.from({length:11},(_,i)=>path('M'+xx((i+1)/12)+' 61V'+yy((i+1)/12),'none','var(--rule)',1)).join('')+path('M28 61H272','none','var(--line)',1)+path(curve,'none','var(--line)',1.7).replace('/>',' stroke-dasharray="3 4"/>')+'<g clip-path="url(#progress)">'+path(curve,'none','var(--fg)',2.1)+'</g>'+[0,1].map(i=>o(xx(i),61,4,R,'var(--fg)',1.6)).join('')+disk(x,y),'0 0 300 77','preserveAspectRatio="xMidYMid meet"')+'<div class="times">'+label.map((v,i)=>'<div><small>'+v+'</small>'+stamps[i]+'</div>').join('')+'</div></div>'
 }
@@ -466,8 +466,8 @@ function showNumbers(){
  popup('Numérologie','<div class="seg cycles">'+['Jour','Mois','Année'].map((v,i)=>btn('numCycle:'+i,v,'','',press(!i))).join('')+'</div><div id="numberView">'+numberView(0)+'</div>')
 }
 function homeBody(){
- let t0=when(),m=signAt(E.longitude('Moon',t0)),ph=['Nouvelle lune','Premier croissant','Premier quartier','Gibbeuse croissante','Pleine lune','Gibbeuse décroissante','Dernier quartier','Dernier croissant'][Math.round(A.MoonPhase(t0)/45)%8],ch=memo('ch'+day,()=>[moonPassage(day)].filter(Boolean))[0]
- let desc=ph+' · '+Math.round(100*A.Illumination('Moon',t0).phase_fraction)+' % éclairée'
+ let t0=when(),m=signAt(E.longitude('Moon',t0)),ph=['Nouvelle lune','Premier croissant','Premier quartier','Gibbeuse croissante','Pleine lune','Gibbeuse décroissante','Dernier quartier','Dernier croissant'][Math.round(E.moonPhase(t0)/45)%8],ch=memo('ch'+day,()=>[moonPassage(day)].filter(Boolean))[0]
+ let desc=ph+' · '+Math.round(100*E.moonIlluminatedFraction(t0))+' % éclairée'
  let events=dayAspects(day),mineCount=0,map=planets.map((k,i)=>{let l=E.longitude(k,t0),me=transits(k,+t0),all=[...me.map(v=>({me:1,s:v.kind[1],label:titles[k]+' '+v.kind[2]+' '+titles[v.q]+natalAdj(v.q)})),...events.filter(v=>v.a===k||v.b===k).map(v=>({s:v.symbol,label:titles[v.a]+' '+v.name+' '+titles[v.b]+' à '+hm(new Date(v.at).toISOString())}))];mineCount+=me.length;let dots=all.length?'<span class="aspDots">'+(all.length>3?all.slice(0,2):all).map(v=>'<i'+(v.me?' class="me"':'')+' role="img" aria-label="'+v.label+'" title="'+v.label+'">'+mark(v.s)+'</i>').join('')+(all.length>3?'<i class="more" role="img" aria-label="'+(all.length-2)+' autres aspects">+'+(all.length-2)+'</i>':'')+'</span>':'';return btn('ciel:'+i,dots+svg(o(18,18,16,tone(Math.floor(l/30)),I,1.5)+glyph(18,24,glyphs[i],20,I),'0 0 36 36')+titles[k]+'<small>'+signAt(l)+'</small>','astro')}).join('')
  let e=entries[day],detail=e?.mood?choiceName(e)||moods[e.mood]:'Mon humeur'
  return artwork(true)+'<div class="skybox" aria-hidden="'+!opened+'"><div class="center"><h2>'+(day===nowDay()?'Le ciel maintenant':'Le ciel à midi')+'</h2><p class="evCount">'+(events.length?events.length+(events.length>1?' aspects exacts':' aspect exact'):'Aucun aspect exact')+(day===nowDay()?' aujourd’hui':' ce jour')+'</p><div class="skygrid">'+map+'</div><p class="legend"><span><i aria-hidden="true"></i>Ciel, exact ce jour</span><span><i class="me" aria-hidden="true"></i>'+(profile?'Pour moi':'Profil d’exemple')+' · '+mineCount+'</span></p></div></div><section class="sheet">'+btn('sky',dateName(day),'grip',(opened?'Replier':'Déployer')+' le ciel · '+dateName(day),'aria-expanded="'+opened+'"')+'<div class="center"><h1 class="jourTitle">'+'Lune en '+m+'</h1><p class="muted gap phase">'+desc+'</p></div>'+strip()+arc(t0)+'<div class="events">'+'Ensuite : '+nextSign('Moon',t0)+'</div>'+numberPanel()+'<div class="bar"><div class="between"><h2>'+detail+'</h2>'+btn('go:journal','Journal'+arrow(1),'action','Ouvrir mon journal')+'</div>'+faces()+'</div></section>'
