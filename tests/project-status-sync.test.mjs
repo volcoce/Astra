@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eventRequest, request, validateIssue, sync, referencedIssues, trustedPull, lifecyclePlan, acceptanceComplete, lifecycle, reconcile } from '../scripts/update-project-status.mjs';
+import { eventRequest, request, validateIssue, sync, referencedIssues, trustedPull, lifecyclePlan, acceptanceComplete, lifecycle, reconcile, pullPlan } from '../scripts/update-project-status.mjs';
 
 const repo = { full_name: 'volcoce/Astra' };
 const url = 'https://github.com/volcoce/Astra/issues/52';
@@ -103,6 +103,7 @@ test('refuses missing, archived, incomplete, forbidden or wrong-owner project an
 });
 
 const pull = {
+  number: 90, html_url: 'https://github.com/volcoce/Astra/pull/90', node_id: 'PR90', merged_at: null,
   user: { login: 'volcoce' }, head: { repo }, base: { repo, ref: 'main' },
   body: 'Refs #52, #23.', state: 'open', draft: false,
 };
@@ -138,13 +139,13 @@ test('automatic Done requires completed issue and checked acceptance, not merge'
 test('lifecycle events are owner-only and target trusted base, audit never applies', () => {
   const e = { repository: repo, action: 'opened', pull_request: pull };
   assert.deepEqual(lifecycle(e, 'pull_request', 'volcoce', 'refs/heads/main'),
-    { numbers: ['52','23'], finishedPull: false, apply: true });
+    { numbers: ['52','23'], pull: '90', finishedPull: false, apply: true });
   assert.equal(lifecycle(e, 'pull_request', 'other', 'refs/heads/main'), null);
   assert.equal(lifecycle(e, 'pull_request_target', 'volcoce', 'refs/heads/main'), null);
   assert.equal(lifecycle({ ...e, pull_request: { ...pull, base: { repo, ref: 'feature' } } },
     'pull_request', 'volcoce', 'refs/pull/90/merge'), null);
   assert.deepEqual(lifecycle({ ...e, action: 'closed' }, 'pull_request', 'volcoce', 'refs/heads/main'),
-    { numbers: ['52','23'], finishedPull: true, apply: true });
+    { numbers: ['52','23'], pull: '90', finishedPull: true, apply: true });
   assert.equal(lifecycle({ ...e, pull_request: { ...pull, head: { repo: { full_name: 'fork/Astra' } } } },
     'pull_request', 'volcoce', 'refs/heads/main'), null);
   const audit = { ...event, issue: { number: 23 }, comment: { user: { login: 'volcoce' }, body: '/board audit' } };
@@ -154,15 +155,16 @@ test('lifecycle events are owner-only and target trusted base, audit never appli
 test('whole-board audit preserves explicit decisions and never writes', () => {
   const { command, calls } = mock({ initial: 'Ready' });
   const result = reconcile({ all: true, apply: false }, args => {
-    if (args[1].startsWith('repos/' + repo.full_name + '/pulls?')) return [[pull]];
+    if (args[1].includes('/pulls?state=open')) return [[pull]];
+    if (args[1].includes('/pulls?state=closed')) return [];
     if (args[1].startsWith('repos/' + repo.full_name + '/issues?')) return [[open]];
     const response = command(args);
     const fields = response.data?.user?.projectV2?.fields?.nodes;
     if (fields) fields[0].options = ['Backlog','Ready','In Progress','In Review','Blocked','Done'].map(name => ({ name,id:name }));
     return response;
   });
-  assert.equal(result.length, 1);
-  assert.equal(result[0].to, 'In Review');
+  assert.deepEqual(result.map(r => [r.number, r.to, r.result]),
+    [['52', 'In Review', 'pending'], ['90', 'In Review', 'pending']]);
   assert.equal(writes(calls).length, 0);
 });
 
@@ -183,4 +185,116 @@ test('editing a PR reference includes the former card for reconciliation', () =>
   assert.deepEqual(context.numbers, ['23', '52']);
   assert.deepEqual(context.removed, ['52']);
   assert.equal(lifecyclePlan(open, 'In Review', [changed.pull_request], { removedReference: true }).status, 'In Progress');
+});
+
+// In-memory board: real cards, pages of two, and the native Backlog default on add.
+function board({ cards = [], pulls = [], issues = [] }) {
+  const names = ['Backlog', 'Ready', 'In Progress', 'In Review', 'Blocked', 'Done'];
+  const items = cards.map(([url, name, isArchived = false], i) => ({ id: 'I' + i, url, name, isArchived }));
+  const writes = [];
+  const command = args => {
+    const path = args[1];
+    if (path.includes('/pulls?state=open')) return [pulls.filter(p => p.state === 'open')];
+    if (path.includes('/pulls?state=closed')) return pulls.filter(p => p.state === 'closed');
+    if (path.includes('/issues?')) return [issues];
+    if (path.includes('/issues/')) {
+      const number = Number(path.split('/').at(-1));
+      const pr = pulls.find(p => p.number === number);
+      return pr ? { number, html_url: pr.html_url, state: pr.state, pull_request: { merged_at: pr.merged_at } }
+        : issues.find(i => i.number === number);
+    }
+    const v = Object.fromEntries(args.slice(2).filter(a => a.includes('=')).map(a => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)]));
+    const item = items.find(i => i.id === v.item);
+    if (v.query.startsWith('mutation')) {
+      writes.push(v.query.match(/(\w+)\(input/)[1]);
+      if (v.query.includes('addProjectV2ItemById')) {
+        const content = [...pulls, ...issues].find(c => c.node_id === v.content);
+        items.push({ id: 'N' + content.number, url: content.html_url, name: 'Backlog', isArchived: false });
+        return { data: { addProjectV2ItemById: { item: { id: 'N' + content.number } } } };
+      }
+      if (v.query.includes('unarchiveProjectV2Item')) {
+        item.isArchived = false;
+        return { data: { unarchiveProjectV2Item: { item: { id: item.id } } } };
+      }
+      if (v.query.includes('archiveProjectV2Item')) {
+        item.isArchived = true;
+        return { data: { archiveProjectV2Item: { item: { id: item.id } } } };
+      }
+      item.name = v.option;
+      return { data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: item.id } } } };
+    }
+    const start = Number(v.after ?? 0);
+    return { data: { viewer: { login: 'volcoce' }, user: { login: 'volcoce', projectV2: {
+      id: 'P', title: 'ASTRA', number: 2,
+      fields: { pageInfo: { hasNextPage: false }, nodes: [{ id: 'F', name: 'Status', options: names.map(name => ({ id: name, name })) }] },
+      items: { totalCount: items.length,
+        pageInfo: { hasNextPage: start + 2 < items.length, endCursor: String(start + 2) },
+        nodes: items.slice(start, start + 2).map(i => ({ id: i.id, isArchived: i.isArchived, content: { url: i.url },
+          fieldValueByName: i.name && { name: i.name, optionId: i.name } })) },
+    } } } };
+  };
+  const state = () => Object.fromEntries(items.map(i => [i.url.split('/').at(-1), i.isArchived ? 'archived' : i.name]));
+  return { command, writes, state };
+}
+const makePull = (number, extra = {}) => ({ ...pull, number, body: '', node_id: 'PR' + number,
+  html_url: 'https://github.com/volcoce/Astra/pull/' + number, ...extra });
+const recent = new Date().toISOString();
+const noPause = () => {};
+const prEvent = (action, pr) => lifecycle({ repository: repo, action, pull_request: pr }, 'pull_request', 'volcoce', 'refs/heads/main');
+
+test('PR card follows draft, review, merge and abandonment', () => {
+  assert.equal(pullPlan({ state: 'open', draft: true }, null).status, 'In Progress');
+  assert.equal(pullPlan({ state: 'open', draft: false }, 'Backlog').status, 'In Review');
+  assert.equal(pullPlan({ state: 'open', draft: false }, 'Blocked').status, null);
+  assert.equal(pullPlan({ state: 'closed', merged_at: recent }, 'Blocked').status, 'Done');
+  assert.deepEqual([pullPlan({ state: 'closed', merged_at: null }, 'In Review')].map(d => [d.status, d.archive]), [[null, true]]);
+});
+test('a PR is added when opened, then moves through merge; a PR without Refs works too', () => {
+  const pr = makePull(125, { draft: true });
+  const b = board({ pulls: [pr], cards: [[url, 'Ready']], issues: [open] });
+  reconcile(prEvent('opened', pr), b.command, noPause);
+  assert.deepEqual(b.state(), { 52: 'Ready', 125: 'In Progress' });
+  pr.draft = false;
+  reconcile(prEvent('ready_for_review', pr), b.command, noPause);
+  assert.equal(b.state()[125], 'In Review');
+  Object.assign(pr, { state: 'closed', merged_at: recent });
+  reconcile(prEvent('closed', pr), b.command, noPause);
+  assert.equal(b.state()[125], 'Done');
+  const before = b.writes.length;
+  reconcile({ all: true, apply: true }, b.command, noPause);
+  assert.equal(b.writes.length, before);
+});
+test('an abandoned PR is archived and returns only when reopened', () => {
+  const pr = makePull(125, { state: 'closed' });
+  const b = board({ pulls: [pr], cards: [[pr.html_url, 'In Review']] });
+  reconcile(prEvent('closed', pr), b.command, noPause);
+  assert.equal(b.state()[125], 'archived');
+  pr.state = 'open';
+  reconcile({ all: true, apply: true }, b.command, noPause);
+  assert.equal(b.state()[125], 'archived');
+  reconcile(prEvent('reopened', pr), b.command, noPause);
+  assert.equal(b.state()[125], 'In Review');
+});
+test('whole-board run adds open and recently merged PRs and open issues, across pages', () => {
+  const pulls = [makePull(109, { draft: true }), makePull(105),
+    makePull(124, { state: 'closed', merged_at: recent }),
+    makePull(50, { state: 'closed', merged_at: '2020-01-01T00:00:00Z' }),
+    makePull(51, { state: 'closed' }),
+    makePull(60, { user: { login: 'other' } })];
+  const issue = (number, extra) => ({ ...open, number, node_id: 'ISSUE' + number,
+    html_url: 'https://github.com/volcoce/Astra/issues/' + number, ...extra });
+  const issues = [open, issue(53), issue(54), issue(55, { state: 'closed', state_reason: 'not_planned' }), issue(56)];
+  const b = board({ pulls, issues, cards: [[url, 'Blocked'], [issues[1].html_url, 'Ready'], [issues[2].html_url, 'Ready', true]] });
+  let waits = 0;
+  reconcile({ all: true, apply: true }, b.command, () => { waits += 1; });
+  assert.deepEqual(b.state(), { 52: 'Blocked', 53: 'Ready', 54: 'archived', 56: 'Backlog',
+    105: 'In Review', 109: 'In Progress', 124: 'Done' });
+  assert.equal(waits, 1);
+});
+test('a newly opened issue gets its card', () => {
+  const issue = { ...open, node_id: 'ISSUE52' };
+  const context = lifecycle({ repository: repo, action: 'opened', issue }, 'issues', 'volcoce', 'refs/heads/main');
+  const b = board({ issues: [issue] });
+  reconcile(context, b.command, noPause);
+  assert.deepEqual(b.state(), { 52: 'Backlog' });
 });

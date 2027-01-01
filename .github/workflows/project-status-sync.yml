@@ -3,7 +3,7 @@ on:
   issue_comment:
     types: [created]
   issues:
-    types: [closed, reopened]
+    types: [opened, closed, reopened]
   pull_request:
     branches: [main]
     types: [opened, reopened, ready_for_review, converted_to_draft, synchronize, edited, closed]
