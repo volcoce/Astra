@@ -301,14 +301,21 @@ export function milestonePlan(pr, issues) {
 
 // A closing keyword is the only way to fill "Linked pull requests". The repository
 // setting that closes issues on merge must stay off; the issue keeps its own lifecycle.
+// Only the line starting with linkPrefix is ours: it follows the current Refs lines.
+const linkPrefix = 'Board link, the issue stays open: ';
 export function linkedBody(body, numbers) {
+  const text = String(body ?? '');
+  const lines = text.split('\n').filter(line => !line.startsWith(linkPrefix));
+  const rest = lines.join('\n');
   const missing = numbers.filter(number =>
-    !new RegExp('\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+#' + number + '\\b', 'i').test(body));
-  if (!missing.length) return null;
-  const lines = String(body).split('\n');
-  const last = lines.findLastIndex(line => referencedIssues(line).length);
-  lines.splice(last + 1, 0, 'Board link, the issue stays open: ' + missing.map(n => 'closes #' + n).join(', '));
-  return lines.join('\n');
+    !new RegExp('\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+#' + number + '\\b', 'i').test(rest));
+  if (missing.length) {
+    const last = lines.findLastIndex(line => referencedIssues(line).length);
+    lines.splice(last + 1, 0, linkPrefix + missing.map(n => 'closes #' + n).join(', ') +
+      (lines[last]?.endsWith('\r') ? '\r' : ''));
+  }
+  const result = lines.join('\n');
+  return result === text ? null : result;
 }
 
 function targetPulls(context, pulls) {
@@ -326,15 +333,15 @@ function planMilestones(targets, issues) {
 function planLinks(targets, issues) {
   const known = new Set(issues.map(i => String(i.number)));
   return targets.map(pr => ({ pull: String(pr.number), issues: referencedIssues(pr.body).filter(n => known.has(n)) }))
-    .filter((row, i) => row.issues.length && linkedBody(targets[i].body, row.issues));
+    .filter((row, i) => linkedBody(targets[i].body, row.issues) !== null);
 }
 
 function setLinks({ pull, issues }, command) {
   const endpoint = 'repos/' + repo + '/pulls/' + pull;
-  const body = linkedBody(command(['api', endpoint]).body ?? '', issues);
-  if (!body) return { result: 'unchanged', pull };
+  const body = linkedBody(command(['api', endpoint]).body, issues);
+  if (body === null) return { result: 'unchanged', pull };
   const updated = command(['api', '-X', 'PATCH', endpoint, '-f', 'body=' + body]);
-  if (linkedBody(updated.body ?? '', issues)) throw Error('Link write could not be verified');
+  if (linkedBody(updated.body, issues) !== null) throw Error('Link write could not be verified');
   return { result: 'verified', pull, linked: issues.map(n => '#' + n) };
 }
 
@@ -357,6 +364,15 @@ function cardMutation(command, query, name, variables) {
   const item = graph(command, query, variables)[name]?.item;
   if (!item?.id || (variables.item && item.id !== variables.item)) {
     throw Error('Unexpected card mutation response; inspect the project');
+  }
+}
+
+// Two runs can start together; the card the other run archived first is not a failure.
+function archiveCard(command, projectId, item) {
+  try {
+    cardMutation(command, archiveMutation, 'archiveProjectV2Item', { project: projectId, item });
+  } catch (error) {
+    if (!readProject(command).items.nodes.some(i => i?.id === item && i.isArchived === true)) throw error;
   }
 }
 
@@ -402,7 +418,7 @@ export function reconcile(context, command = gh, pause = wait) {
   const pending = plan.filter(row => row.result === 'pending');
   for (const entry of pending) {
     if (entry.add) cardMutation(command, addMutation, 'addProjectV2ItemById', { project: p.id, content: entry.add });
-    if (entry.archive) cardMutation(command, archiveMutation, 'archiveProjectV2Item', { project: p.id, item: entry.archive });
+    if (entry.archive) archiveCard(command, p.id, entry.archive);
   }
   if (pending.some(entry => entry.add)) pause(settleMs);
   for (const entry of pending) {
