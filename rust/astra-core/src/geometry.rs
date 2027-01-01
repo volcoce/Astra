@@ -1,6 +1,7 @@
 //! R2.3 tropical horizon geometry, preserving the legacy numerical algorithm.
 use crate::contract::{BirthTime, GeoPosition, HouseSystem};
 use crate::normalize_angle as norm;
+use std::cell::Cell;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TropicalHouses {
@@ -170,11 +171,36 @@ fn houses_at(
     })
 }
 
-/// Experimental scalar ABI for cross-language parity tests only.
+/// Inputs of `astra_tropical_house_value`, compared bit for bit.
+type HouseInputs = [u64; 4];
+
+thread_local! {
+    /// Last houses computed for the scalar ABI: a chart reads its 15 fields in turn.
+    static LAST_HOUSES: Cell<Option<(HouseInputs, TropicalHouses)>> = const { Cell::new(None) };
+}
+
+fn scalar_houses(unix_ms: f64, latitude: f64, longitude: f64, gast: f64) -> Option<TropicalHouses> {
+    // A birth on 1 January 1900 east of Greenwich precedes `UtcInstant`.
+    use crate::analytical_ephemeris::EphemerisInstant;
+
+    let inputs = [unix_ms, latitude, longitude, gast].map(f64::to_bits);
+    if let Some((known, houses)) = LAST_HOUSES.get() {
+        if known == inputs {
+            return Some(houses);
+        }
+    }
+    let at = EphemerisInstant::from_unix_ms(unix_ms).ok()?;
+    let location = GeoPosition::new(latitude, longitude).ok()?;
+    let houses = houses_at(at.unix_ms(), location, gast).ok()?;
+    LAST_HOUSES.set(Some((inputs, houses)));
+    Some(houses)
+}
+
+/// Scalar ABI of the tropical houses.
 ///
 /// Field 0 is ASC, 1 is MC, 2..=13 are cusps 1..=12, 14 is
 /// the polar fallback indicator (0 = Placidus, 1 = equal houses).
-/// Invalid inputs return NaN. No production application integration.
+/// Invalid inputs return NaN.
 #[expect(
     unsafe_code,
     reason = "Stable scalar WASM ABI requires an unmangled export"
@@ -187,19 +213,7 @@ pub extern "C" fn astra_tropical_house_value(
     gast: f64,
     field: u32,
 ) -> f64 {
-    // A birth on 1 January 1900 east of Greenwich precedes `UtcInstant`.
-    use crate::analytical_ephemeris::EphemerisInstant;
-
-    if field > 14 {
-        return f64::NAN;
-    }
-    let Ok(at) = EphemerisInstant::from_unix_ms(unix_ms) else {
-        return f64::NAN;
-    };
-    let Ok(location) = GeoPosition::new(latitude, longitude) else {
-        return f64::NAN;
-    };
-    let Ok(houses) = houses_at(at.unix_ms(), location, gast) else {
+    let Some(houses) = scalar_houses(unix_ms, latitude, longitude, gast) else {
         return f64::NAN;
     };
     match field {
@@ -241,6 +255,37 @@ mod tests {
 
     fn angular_error(a: f64, b: f64) -> f64 {
         (norm(a - b + 180.0) - 180.0).abs()
+    }
+
+    #[test]
+    fn kept_houses_never_answer_for_other_inputs() -> Result<(), Box<dyn std::error::Error>> {
+        let charts = [
+            [768_760_800_000.0, 48.85, 2.35, 8.0],
+            [768_760_800_000.0, 48.85, 2.35, 8.5],
+            [768_760_800_000.0, 48.85, 2.5, 8.0],
+            [768_760_800_000.0, -48.85, 2.35, 8.0],
+            [768_760_860_000.0, 48.85, 2.35, 8.0],
+            [768_760_800_000.0, 70.0, 2.35, 8.0],
+        ];
+        let read = |[at, lat, lon, gast]: [f64; 4], field| {
+            astra_tropical_house_value(at, lat, lon, gast, field).to_bits()
+        };
+        // Field by field, every call changes the chart; chart by chart, the houses are kept.
+        let mixed: Vec<Vec<u64>> = (0..15)
+            .map(|field| charts.iter().map(|chart| read(*chart, field)).collect())
+            .collect();
+        for (index, chart) in charts.iter().enumerate() {
+            for (field, row) in (0..15).zip(&mixed) {
+                check_eq!(
+                    Some(&read(*chart, field)),
+                    row.get(index),
+                    "{index} {field}"
+                );
+            }
+            check!(astra_tropical_house_value(f64::NAN, 48.85, 2.35, 8.0, 0).is_nan());
+            check!(astra_tropical_house_value(768_760_800_000.0, 91.0, 2.35, 8.0, 0).is_nan());
+        }
+        Ok(())
     }
 
     #[test]

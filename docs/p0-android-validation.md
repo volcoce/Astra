@@ -12,4 +12,6 @@ Prévisualisation signée de test uniquement, pas une version de production. Ins
 Optimisation native : pas de nouvelle injection de safe-area lorsque les valeurs CSS n'ont pas changé ; l'injection est rejouée en fin de chargement. Éviter les mises à jour redondantes de thème et de padding clavier.
 ## Commit-linked evidence
 
+Startup, speed and memory: [Galaxy A15 measurements, 2027-01-01](a15-measurements-2027-01-01.md).
+
 For each physical validation, keep a separate dated report with the integrated commit SHA, workflow run URL, APK artifact name and SHA-256 digest, device model, Android version, WebView version, TalkBack version, and tester. Record PASS, FAIL, or NOT RUN for each original checklist item. For TalkBack, explicitly test focus order, accessible names, navigation, dialogs and closing actions, chart alternatives, enlarged text, and gesture/keyboard interactions where applicable. Attach reproducible steps and observations for failures. A missing report is NOT VERIFIED, never PASS. Avoid personal profiles and identifying information in captured evidence.

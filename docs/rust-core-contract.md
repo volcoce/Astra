@@ -74,7 +74,7 @@ The planetary series and Pluto states in `analytical_tables.rs` are generated fr
 - Still JavaScript: civil time, the orb limits that decide what a screen shows and drawing geometry.
 - `tests/reference-engine.mjs` keeps the former calculations as an independent reference for the parity tests. It is not bundled or packaged.
 
-Rollback: revert the change that removed the JavaScript engine. Calculated positions are not stored, so no migration is needed. Galaxy A15 measurements ([#54](https://github.com/volcoce/Astra/issues/54)) are still required before a release.
+Rollback: revert the change that removed the JavaScript engine. Calculated positions are not stored, so no migration is needed. [Galaxy A15 measurements](a15-measurements-2027-01-01.md) cover startup, speed and application memory. The full device validation is still required before a release.
 
 ## Existing JavaScript API inventory
 

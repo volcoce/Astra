@@ -17,9 +17,18 @@ export const ASPECTS = [
 export const signNames=['Bélier','Taureau','Gémeaux','Cancer','Lion','Vierge','Balance','Scorpion','Sagittaire','Capricorne','Verseau','Poissons'];
 export const locationLabel=(lng)=>`${Math.floor(mod(lng)/30)}:${(mod(lng)%30).toFixed(2)}`;
 export function formatSign(lon) {const l=mod(lon);return `${(l%30).toFixed(1)}° ${signNames[Math.floor(l/30)]}`;}
+// Creating a formatter is slow, and one month of the calendar needs thousands of conversions.
+const wallFormats=new Map();
+function wallFormat(zone) {
+  let fmt=wallFormats.get(zone);
+  if(!fmt){
+    fmt=new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    wallFormats.set(zone,fmt);
+  }
+  return fmt;
+}
 export function wallFields(utcDate,zone) {
-  const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-  const p=Object.fromEntries(fmt.formatToParts(utcDate).map(v=>[v.type,v.value]));
+  const p=Object.fromEntries(wallFormat(zone).formatToParts(utcDate).map(v=>[v.type,v.value]));
   return [Number(p.year),Number(p.month),Number(p.day),Number(p.hour),Number(p.minute)];
 }
 export function localToUtc(date,time,zone,fold=null) {
