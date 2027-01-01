@@ -51,6 +51,7 @@ The [Project Status Sync workflow](../.github/workflows/project-status-sync.yml)
 
 Pull request cards (owner-authored, same repository, targeting main):
 - Opening a PR adds its card. Draft is In Progress, ready is In Review, merged is Done. No `Refs` line is needed for the PR's own card.
+- A PR without a milestone takes the one of the first issue in its `Refs` lines that has one. A milestone already chosen is never replaced. When no milestone can be found the run shows a warning.
 - A PR closed without merge has its card archived. Reopening it restores the card. Other archived cards stay archived.
 - Blocked is preserved while the PR is open; any other manual status follows the PR state again at the next run.
 - Whole-board runs add missing cards for open PRs and PRs merged in the last 14 days. Older PRs are not added.
