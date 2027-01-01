@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eventRequest, request, validateIssue, sync, referencedIssues, trustedPull, lifecyclePlan, acceptanceComplete, lifecycle, reconcile, pullPlan, milestonePlan } from '../scripts/update-project-status.mjs';
+import { eventRequest, request, validateIssue, sync, referencedIssues, trustedPull, lifecyclePlan, acceptanceComplete, lifecycle, reconcile, linkedBody, milestonePlan } from '../scripts/update-project-status.mjs';
 
 // The fixtures' plans and ::warning:: lines must not reach the real workflow log.
 console.log = () => {};
@@ -166,7 +166,7 @@ test('whole-board audit preserves explicit decisions and never writes', () => {
     return response;
   });
   assert.deepEqual(result.map(r => [r.number, r.to, r.result]),
-    [['52', 'In Review', 'pending'], ['90', 'In Review', 'pending']]);
+    [['52', 'In Review', 'pending']]);
   assert.equal(writes(calls).length, 0);
 });
 
@@ -196,6 +196,13 @@ function board({ cards = [], pulls = [], issues = [], stale = {} }) {
   const writes = [];
   const command = args => {
     const path = args[1];
+    if (args[1] === '-X' && args[3].includes('/pulls/')) {
+      const target = pulls.find(p => args[3].endsWith('/pulls/' + p.number));
+      writes.push('link');
+      target.body = args[5].slice('body='.length);
+      return { body: target.body };
+    }
+    if (/\/pulls\/\d+$/.test(path)) return pulls.find(p => path.endsWith('/pulls/' + p.number));
     if (args[1] === '-X') {
       const target = pulls.find(p => args[3].endsWith('/issues/' + p.number));
       writes.push('milestone');
@@ -218,10 +225,6 @@ function board({ cards = [], pulls = [], issues = [], stale = {} }) {
         const content = [...pulls, ...issues].find(c => c.node_id === v.content);
         items.push({ id: 'N' + content.number, url: content.html_url, name: 'Backlog', isArchived: false });
         return { data: { addProjectV2ItemById: { item: { id: 'N' + content.number } } } };
-      }
-      if (v.query.includes('unarchiveProjectV2Item')) {
-        item.isArchived = false;
-        return { data: { unarchiveProjectV2Item: { item: { id: item.id } } } };
       }
       if (v.query.includes('archiveProjectV2Item')) {
         item.isArchived = true;
@@ -249,53 +252,38 @@ const recent = new Date().toISOString();
 const noPause = () => {};
 const prEvent = (action, pr) => lifecycle({ repository: repo, action, pull_request: pr }, 'pull_request', 'volcoce', 'refs/heads/main');
 
-test('PR card follows draft, review, merge and abandonment', () => {
-  assert.equal(pullPlan({ state: 'open', draft: true }, null).status, 'In Progress');
-  assert.equal(pullPlan({ state: 'open', draft: false }, 'Backlog').status, 'In Review');
-  assert.equal(pullPlan({ state: 'open', draft: false }, 'Blocked').status, null);
-  assert.equal(pullPlan({ state: 'closed', merged_at: recent }, 'Blocked').status, 'Done');
-  assert.deepEqual([pullPlan({ state: 'closed', merged_at: null }, 'In Review')].map(d => [d.status, d.archive]), [[null, true]]);
-});
-test('a PR is added when opened, then moves through merge; a PR without Refs works too', () => {
-  const pr = makePull(125, { draft: true });
+test('a PR gets a link to its issue, never a card', () => {
+  const pr = makePull(125, { body: 'Refs #52', draft: true });
   const b = board({ pulls: [pr], cards: [[url, 'Ready']], issues: [open] });
   reconcile(prEvent('opened', pr), b.command, noPause);
-  assert.deepEqual(b.state(), { 52: 'Ready', 125: 'In Progress' });
-  pr.draft = false;
-  reconcile(prEvent('ready_for_review', pr), b.command, noPause);
-  assert.equal(b.state()[125], 'In Review');
-  Object.assign(pr, { state: 'closed', merged_at: recent });
-  reconcile(prEvent('closed', pr), b.command, noPause);
-  assert.equal(b.state()[125], 'Done');
+  assert.deepEqual(b.state(), { 52: 'In Progress' });
+  assert.equal(pr.body, 'Refs #52\nBoard link, the issue stays open: closes #52');
+  assert.deepEqual(referencedIssues(pr.body), ['52']);
   const before = b.writes.length;
-  reconcile({ all: true, apply: true }, b.command, noPause);
+  reconcile(prEvent('edited', pr), b.command, noPause);
   assert.equal(b.writes.length, before);
 });
-test('an abandoned PR is archived and returns only when reopened', () => {
-  const pr = makePull(125, { state: 'closed' });
-  const b = board({ pulls: [pr], cards: [[pr.html_url, 'In Review']] });
-  reconcile(prEvent('closed', pr), b.command, noPause);
-  assert.equal(b.state()[125], 'archived');
-  pr.state = 'open';
-  reconcile({ all: true, apply: true }, b.command, noPause);
-  assert.equal(b.state()[125], 'archived');
-  reconcile(prEvent('reopened', pr), b.command, noPause);
-  assert.equal(b.state()[125], 'In Review');
+test('link text keeps the body, skips links already there and matches whole numbers', () => {
+  assert.equal(linkedBody('a\r\nRefs #5 and #52\r\nb', ['5', '52']),
+    'a\r\nRefs #5 and #52\r\nBoard link, the issue stays open: closes #5, closes #52\nb');
+  assert.equal(linkedBody('Refs #5\nFixes #5', ['5']), null);
+  assert.match(linkedBody('Refs #5\nCloses #52', ['5']), /closes #5$/m);
 });
-test('whole-board run adds open and recently merged PRs and open issues, across pages', () => {
-  const pulls = [makePull(109, { draft: true }), makePull(105),
-    makePull(124, { state: 'closed', merged_at: recent }),
-    makePull(50, { state: 'closed', merged_at: '2020-01-01T00:00:00Z' }),
-    makePull(51, { state: 'closed' }),
-    makePull(60, { user: { login: 'other' } })];
+test('whole-board run archives PR cards, adds missing issues and links recent PRs', () => {
+  const pulls = [makePull(109, { draft: true, body: 'Refs #52' }), makePull(105),
+    makePull(124, { state: 'closed', merged_at: recent, body: 'Refs #52' }),
+    makePull(50, { state: 'closed', merged_at: '2020-01-01T00:00:00Z', body: 'Refs #52' }),
+    makePull(51, { state: 'closed', body: 'Refs #52' }),
+    makePull(60, { user: { login: 'other' }, body: 'Refs #52' })];
   const issue = (number, extra) => ({ ...open, number, node_id: 'ISSUE' + number,
     html_url: 'https://github.com/volcoce/Astra/issues/' + number, ...extra });
   const issues = [open, issue(53), issue(54), issue(55, { state: 'closed', state_reason: 'not_planned' }), issue(56)];
-  const b = board({ pulls, issues, cards: [[url, 'Blocked'], [issues[1].html_url, 'Ready'], [issues[2].html_url, 'Ready', true]] });
+  const b = board({ pulls, issues, cards: [[url, 'Blocked'], [issues[1].html_url, 'Ready'],
+    [issues[2].html_url, 'Ready', true], [pulls[1].html_url, 'In Review'], [pulls[2].html_url, 'Done']] });
   let waits = 0;
   reconcile({ all: true, apply: true }, b.command, () => { waits += 1; });
-  assert.deepEqual(b.state(), { 52: 'Blocked', 53: 'Ready', 54: 'archived', 56: 'Backlog',
-    105: 'In Review', 109: 'In Progress', 124: 'Done' });
+  assert.deepEqual(b.state(), { 52: 'Blocked', 53: 'Ready', 54: 'archived', 56: 'Backlog', 105: 'archived', 124: 'archived' });
+  assert.deepEqual(pulls.filter(p => p.body.includes('closes')).map(p => p.number), [109, 124]);
   assert.equal(waits, 1);
 });
 test('a newly opened issue gets its card', () => {
@@ -306,12 +294,6 @@ test('a newly opened issue gets its card', () => {
   assert.deepEqual(b.state(), { 52: 'Backlog' });
 });
 
-test('a PR reopened after listing keeps its card', () => {
-  const pr = makePull(125);
-  const b = board({ pulls: [pr], cards: [[pr.html_url, 'In Review']], stale: { 125: { state: 'closed' } } });
-  reconcile(prEvent('closed', { ...pr, state: 'closed' }), b.command, noPause);
-  assert.deepEqual(b.state(), { 125: 'In Review' });
-});
 test('a PR takes the milestone of its first referenced issue, never replacing one', () => {
   const issues = [{ ...open, milestone: null }, { ...open, number: 53, milestone: { number: 5, title: 'Rust' } }];
   assert.equal(milestonePlan(makePull(1, { body: 'Refs #52, #53' }), issues).number, 5);

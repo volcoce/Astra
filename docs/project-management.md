@@ -27,13 +27,13 @@ Maintain three views: [Backlog](https://github.com/users/volcoce/projects/2/view
 
 ### Native automation
 
-- Auto-add to project: optional. The synchronization workflow below adds both issues and PRs, because the native workflow never adds items that existed before it was enabled and GitHub Free allows only one such workflow.
+- Auto-add to project: optional. If used, its filter must be `is:issue is:open`, never `is:pr`. The synchronization workflow below adds missing issues.
 - Auto-add sub-issues to project: enabled.
 - Item added to project: initialize issues in Backlog.
 - Item reopened: move issues to Ready.
 - Keep Item closed, Auto-close issue, Pull request merged, Pull request linked to issue, review-driven status workflows, Auto-archive items and Sync with issue status disabled. Do not infer completion from a merge or closure reason alone.
 
-Update status from trusted lifecycle evidence and explicit maintainer decisions. Preserve Blocked until deliberately unblocked. Mark accepted completed work Done only after issue closure as completed; automatic Done additionally requires a nonempty, fully checked task checklist. Do not treat duplicates or abandoned work as successful delivery. The Project status and issue state are intentionally independent. Each PR has its own card next to the issue it references; do not create draft cards.
+Update status from trusted lifecycle evidence and explicit maintainer decisions. Preserve Blocked until deliberately unblocked. Mark accepted completed work Done only after issue closure as completed; automatic Done additionally requires a nonempty, fully checked task checklist. Do not treat duplicates or abandoned work as successful delivery. The Project status and issue state are intentionally independent. Keep PRs linked to issues rather than creating PR or draft cards.
 
 
 ### Lifecycle and explicit status synchronization
@@ -49,12 +49,11 @@ node scripts/update-project-status.mjs 52 in-progress --apply
 
 The [Project Status Sync workflow](../.github/workflows/project-status-sync.yml) accepts exact owner-authored issue comments, for example `/board in-progress`, or an owner-only manual dispatch on main. Allowed keys: backlog, ready, in-progress, in-review, blocked, done. Ordinary comments, PR comments, non-owner commands and other repositories are ignored.
 
-Pull request cards (owner-authored, same repository, targeting main):
-- Opening a PR adds its card. Draft is In Progress, ready is In Review, merged is Done. No `Refs` line is needed for the PR's own card.
+Pull requests (owner-authored, same repository, targeting main):
+- A PR has no card of its own. It shows in the Linked pull requests field of the issues named in its `Refs` lines. A PR card found on the board is archived, which can be undone.
+- GitHub only creates that link from a closing keyword, so the workflow adds one line such as `Board link, the issue stays open: closes #52` below the `Refs` line. The repository setting Auto-close issues with merged linked pull requests must stay off; acceptance still decides when an issue closes.
 - A PR without a milestone takes the one of the first issue in its `Refs` lines that has one. A milestone already chosen is never replaced. When no milestone can be found the run shows a warning.
-- A PR closed without merge has its card archived. Reopening it restores the card. Other archived cards stay archived.
-- Blocked is preserved while the PR is open; any other manual status follows the PR state again at the next run.
-- Whole-board runs add missing cards for open PRs and PRs merged in the last 14 days. Older PRs are not added.
+- Whole-board runs complete open PRs and PRs merged in the last 14 days. PRs closed without merge are left alone.
 
 Issue cards:
 - Opening an issue adds its card in Backlog. Whole-board runs add any open issue without a card.
@@ -72,9 +71,9 @@ Activation requires owner setup after review and merge: create a dedicated autho
 
 ## Delivery and traceability
 
-Reference the issue in each PR (for example `Refs #23`). For umbrella issues, incomplete work and physical validation, use non-closing references only. Do not attach a closing Development link or use closing keywords for those issues, including in commit messages.
+Reference the issue in each PR (for example `Refs #23`). For umbrella issues, incomplete work and physical validation, write non-closing `Refs` lines only. The workflow adds the board link, which does not close anything while auto-closing is off. Do not use closing keywords in commit messages: GitHub may still act on those.
 
-A manually linked pull request can automatically close the linked issue when merged into the default branch, even without a closing keyword. This repository-level behavior is independent of the Project's status workflows. Use an explicit Development link or a closing keyword only for a narrowly scoped issue when closure on merge is intended, all acceptance criteria are satisfied by that merge, and no required validation remains outstanding. Before merging, inspect the linked issues and remove any unintended closing associations. Verify the native Linked pull requests field where such an association is appropriate; a cross-reference alone does not establish a native closing link. See [GitHub's linking documentation](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue) and [repository auto-closing settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/managing-auto-closing-issues).
+Unless auto-closing is off, a linked pull request automatically closes the linked issue when merged into the default branch. Keep this repository setting off: Settings, General, Issues, Auto-close issues with merged linked pull requests. It is independent of the Project's status workflows. Close an issue by hand once its acceptance criteria are verified. See [GitHub's linking documentation](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue) and [repository auto-closing settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/managing-auto-closing-issues).
 
 Follow the [contribution rules](../CONTRIBUTING.md), including current checks and protected main. Record the tested SHA, commands, results, links to Actions, artifact digests when applicable, remaining limitations and rollback considerations. Use PASS, FAIL, NOT TESTED; green CI does not establish physical-device validation or release approval.
 
