@@ -1,4 +1,4 @@
-// Deliberate and lifecycle status updates for the one ASTRA project. No issue mutations.
+// Deliberate and lifecycle status updates for the one ASTRA project. No issue or PR mutations.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -6,6 +6,10 @@ import { pathToFileURL } from 'node:url';
 const owner = 'volcoce';
 const repo = 'volcoce/Astra';
 const project = '2';
+// Merged PRs this recent are added if their card is missing; older ones are history.
+const mergedPullDays = 14;
+// Let the native "Item added to project" workflow set Backlog before we set the real status.
+const settleMs = 8000;
 const statuses = new Map([
   ['backlog', 'Backlog'], ['ready', 'Ready'], ['in-progress', 'In Progress'],
   ['in-review', 'In Review'], ['blocked', 'Blocked'], ['done', 'Done'],
@@ -53,7 +57,7 @@ function gh(args) {
 
 // Query a user-owned project directly. The generic gh project commands
 // resolve both User and Organization, which can hide authorization errors.
-const projectQuery = `query($owner: String!, $number: Int!) {
+const projectQuery = `query($owner: String!, $number: Int!, $after: String) {
   viewer { login }
   user(login: $owner) {
     login
@@ -63,12 +67,12 @@ const projectQuery = `query($owner: String!, $number: Int!) {
         pageInfo { hasNextPage }
         nodes { ... on ProjectV2SingleSelectField { id name options { id name } } }
       }
-      items(first: 100) {
+      items(first: 100, after: $after, archivedStates: [ARCHIVED, NOT_ARCHIVED]) {
         totalCount
-        pageInfo { hasNextPage }
+        pageInfo { hasNextPage endCursor }
         nodes {
           id isArchived
-          content { ... on Issue { url } }
+          content { ... on Issue { url } ... on PullRequest { url } }
           fieldValueByName(name: "Status") {
             ... on ProjectV2ItemFieldSingleSelectValue { name optionId }
           }
@@ -85,6 +89,16 @@ const editMutation = `mutation($project: ID!, $item: ID!, $field: ID!, $option: 
   }) { projectV2Item { id } }
 }`;
 
+const addMutation = `mutation($project: ID!, $content: ID!) {
+  addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } }
+}`;
+const archiveMutation = `mutation($project: ID!, $item: ID!) {
+  archiveProjectV2Item(input: { projectId: $project, itemId: $item }) { item { id } }
+}`;
+const unarchiveMutation = `mutation($project: ID!, $item: ID!) {
+  unarchiveProjectV2Item(input: { projectId: $project, itemId: $item }) { item { id } }
+}`;
+
 function graph(command, query, variables) {
   const args = ['api', 'graphql', '-f', 'query=' + query];
   for (const [key, value] of Object.entries(variables)) {
@@ -98,15 +112,31 @@ function graph(command, query, variables) {
 }
 
 function readProject(command) {
-  const data = graph(command, projectQuery, { owner, number: Number(project) });
+  const first = readProjectPage(command);
+  const nodes = [...first.items.nodes];
+  let { hasNextPage, endCursor } = first.items.pageInfo;
+  while (hasNextPage) {
+    if (!endCursor) throw Error('Project listing incomplete; no change made');
+    const page = readProjectPage(command, endCursor);
+    if (page.id !== first.id || page.items.pageInfo.endCursor === endCursor) {
+      throw Error('Project listing incomplete; no change made');
+    }
+    nodes.push(...page.items.nodes);
+    ({ hasNextPage, endCursor } = page.items.pageInfo);
+  }
+  if (first.items.totalCount !== nodes.length) throw Error('Project listing incomplete; no change made');
+  return { ...first, items: { ...first.items, nodes } };
+}
+
+function readProjectPage(command, after) {
+  const data = graph(command, projectQuery, { owner, number: Number(project), ...(after ? { after } : {}) });
   const p = data.user?.projectV2;
   if (data.viewer?.login !== owner || data.user?.login !== owner ||
       p?.title !== 'ASTRA' || p.number !== Number(project) || !p.id) {
     throw Error('Unexpected project or token owner; verify account and project access');
   }
   if (!Array.isArray(p.fields?.nodes) || p.fields.pageInfo?.hasNextPage !== false ||
-      !Array.isArray(p.items?.nodes) || p.items.pageInfo?.hasNextPage !== false ||
-      p.items.totalCount !== p.items.nodes.length) {
+      !Array.isArray(p.items?.nodes) || typeof p.items.pageInfo?.hasNextPage !== 'boolean') {
     throw Error('Project listing incomplete; no change made');
   }
   return p;
@@ -115,7 +145,14 @@ function readProject(command) {
 export function sync(change, apply, command = gh, guard = null) {
   const { issue: number, status } = change;
   const issue = command(['api', 'repos/' + repo + '/issues/' + number]);
-  validateIssue(issue, status, number);
+  if (change.pull) {
+    if (!issue.pull_request || issue.html_url !== 'https://github.com/' + repo + '/pull/' + number) {
+      throw Error('Not an ASTRA pull request');
+    }
+    if (status === 'Done' ? !issue.pull_request.merged_at : issue.state !== 'open') {
+      return { result: 'conflict', number, status, reason: 'pull request changed after planning; its own event decides' };
+    }
+  } else validateIssue(issue, status, number);
   if (guard?.requireChecked && !acceptanceComplete(issue)) {
     throw Error('Acceptance checklist changed; automatic Done refused');
   }
@@ -127,11 +164,11 @@ export function sync(change, apply, command = gh, guard = null) {
   if (matches.length > 1) throw Error('Duplicate project items');
   const item = matches[0];
   if (!item || item.isArchived !== false) {
-    throw Error('Issue not found on active project; verify membership or native auto-add first');
+    throw Error('Card not found on active project; verify membership first');
   }
   if (!item.id) throw Error('Missing item ID');
   if (item.fieldValueByName?.optionId === option.id) return { result: 'unchanged', number, status };
-  if (guard && (item.fieldValueByName?.name ?? null) !== guard.from) {
+  if (guard && ![].concat(guard.from).includes(item.fieldValueByName?.name ?? null)) {
     return { result: 'conflict', number, status: item.fieldValueByName?.name ?? null, reason: 'live status changed after planning; preserve newer decision' };
   }
   if (!apply) return { result: 'dry-run', number, from: item.fieldValueByName?.name ?? null, status };
@@ -202,6 +239,15 @@ export function lifecyclePlan(issue, current, pulls, context = {}) {
   return { status: null, reason: 'preserve deliberate status; no lifecycle evidence' };
 }
 
+// A PR card mirrors the PR itself. Abandoned PRs are archived, never Done.
+export function pullPlan(pr, current) {
+  if (pr.merged_at) return { status: 'Done', reason: 'pull request merged' };
+  if (pr.state !== 'open') return { status: null, archive: true, reason: 'pull request closed without merge' };
+  if (current === 'Blocked') return { status: null, reason: 'preserve explicit blocker' };
+  return pr.draft ? { status: 'In Progress', reason: 'draft pull request' }
+    : { status: 'In Review', reason: 'pull request ready for review' };
+}
+
 function readAll(command, endpoint) {
   const pages = command(['api', endpoint, '--paginate', '--slurp']);
   if (!Array.isArray(pages) || !pages.every(Array.isArray)) throw Error('Incomplete API listing');
@@ -224,7 +270,7 @@ export function lifecycle(event, name, actor, ref) {
   if ((name === 'push' || name === 'schedule') && ref === 'refs/heads/main') {
     return { all: true, apply: true };
   }
-  if (name === 'issues' && ['closed', 'reopened'].includes(event.action) && !event.issue?.pull_request) {
+  if (name === 'issues' && ['opened', 'closed', 'reopened'].includes(event.action) && !event.issue?.pull_request) {
     return { numbers: [String(event.issue.number)], reopened: event.action === 'reopened', apply: true };
   }
   if (name === 'pull_request' && trustedPull(event.pull_request) &&
@@ -232,56 +278,110 @@ export function lifecycle(event, name, actor, ref) {
     const numbers = referencedIssues(event.pull_request.body);
     const removed = event.action === 'edited' ? referencedIssues(event.changes?.body?.from)
       .filter(number => !numbers.includes(number)) : [];
-    return { numbers: [...numbers, ...removed], finishedPull: event.action === 'closed',
+    return { numbers: [...numbers, ...removed], pull: String(event.pull_request.number),
+      ...(event.action === 'reopened' ? { reopenedPull: true } : {}), finishedPull: event.action === 'closed',
       ...(removed.length ? { removed } : {}), apply: true };
   }
   return null;
 }
 
-export function reconcile(context, command = gh) {
+function planIssues(context, active, archived, issues, openPulls) {
+  const plan = [];
+  const targets = context.all ? issues.filter(i => i.state === 'open' || active.has(i.html_url))
+    : issues.filter(i => context.numbers.includes(String(i.number)));
+  for (const issue of targets) {
+    const number = String(issue.number);
+    const item = active.get(issue.html_url);
+    if (!item && (archived.has(issue.html_url) || issue.state !== 'open')) {
+      plan.push({ number, result: 'ignored', reason: 'no active issue card' });
+      continue;
+    }
+    const current = item?.fieldValueByName?.name ?? null;
+    const decision = lifecyclePlan(issue, current, openPulls,
+      { ...context, removedReference: context.removed?.includes(number) === true });
+    plan.push({ number, from: current, to: decision.status ?? current, reason: decision.reason,
+      ...(item ? {} : { add: issue.node_id }),
+      result: !item || (decision.status && decision.status !== current) ? 'pending' : 'unchanged' });
+  }
+  return plan;
+}
+
+function planPulls(context, active, archived, pulls) {
+  const oldest = Date.now() - mergedPullDays * 24 * 60 * 60 * 1000;
+  const plan = [];
+  for (const pr of pulls.filter(trustedPull)) {
+    const number = String(pr.number);
+    if (!context.all && number !== context.pull) continue;
+    const old = archived.get(pr.html_url);
+    const item = active.get(pr.html_url) ?? (context.reopenedPull && pr.state === 'open' ? old : undefined);
+    const wanted = pr.state === 'open' || Date.parse(pr.merged_at) >= oldest;
+    if (!item && (old || !wanted)) continue;
+    const current = item?.fieldValueByName?.name ?? null;
+    const decision = pullPlan(pr, current);
+    const moves = decision.status && decision.status !== current;
+    plan.push({ number, pull: true, from: current, to: decision.status ?? current, reason: decision.reason,
+      ...(item ? {} : { add: pr.node_id }),
+      ...(item && item === old ? { unarchive: item.id } : {}),
+      ...(decision.archive ? { archive: item.id } : {}),
+      result: !item || item === old || moves || decision.archive ? 'pending' : 'unchanged' });
+  }
+  return plan;
+}
+
+function cardMutation(command, query, name, variables) {
+  const item = graph(command, query, variables)[name]?.item;
+  if (!item?.id || (variables.item && item.id !== variables.item)) {
+    throw Error('Unexpected card mutation response; inspect the project');
+  }
+}
+
+function wait(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+export function reconcile(context, command = gh, pause = wait) {
   const p = readProject(command);
-  const pulls = readAll(command, 'repos/' + repo + '/pulls?state=open&per_page=100');
+  const openPulls = readAll(command, 'repos/' + repo + '/pulls?state=open&per_page=100');
+  // The latest 100 closed PRs cover every event and any run missed in between.
+  const closedPulls = command(['api', 'repos/' + repo + '/pulls?state=closed&sort=updated&direction=desc&per_page=100']);
+  if (!Array.isArray(closedPulls)) throw Error('Incomplete API listing');
+  const pulls = [...new Map([...openPulls, ...closedPulls].map(pr => [pr.html_url, pr])).values()];
   const issues = readAll(command, 'repos/' + repo + '/issues?state=all&per_page=100')
     .filter(i => !i.pull_request);
-  const byUrl = new Map(issues.map(i => [i.html_url, i]));
   const field = p.fields.nodes.find(f => f?.name === 'Status');
   if (!field?.id || ![...statuses.values()].every(s => field.options?.some(o => o.name === s))) {
     throw Error('Expected project Status options missing');
   }
-  const plan = [];
-  const seen = new Set();
+  const known = new Set([...issues, ...pulls].map(i => i.html_url));
+  const active = new Map();
+  const archived = new Map();
+  let ignored = 0;
   for (const item of p.items.nodes) {
-    const issue = byUrl.get(item?.content?.url);
-    if (!issue || item.isArchived !== false) {
-      if (context.all) plan.push({ item: item.id, result: 'ignored', reason: 'archived, non-issue or outside repository' });
-      continue;
-    }
-    const number = String(issue.number);
-    if (!context.all && !context.numbers.includes(number)) continue;
-    if (seen.has(number)) throw Error('Duplicate project items; no reconciliation writes made');
-    seen.add(number);
+    const url = item?.content?.url;
+    if (!known.has(url)) { ignored += 1; continue; }
+    if (active.has(url) || archived.has(url)) throw Error('Duplicate project items; no reconciliation writes made');
     const current = item.fieldValueByName?.name ?? null;
     if (current !== null && ![...statuses.values()].includes(current)) throw Error('Unexpected status');
-    const decision = lifecyclePlan(issue, current, pulls,
-      { ...context, removedReference: context.removed?.includes(number) === true });
-    plan.push({ number, from: current, to: decision.status ?? current, reason: decision.reason,
-      result: decision.status && decision.status !== current ? 'pending' : 'unchanged' });
+    (item.isArchived === false ? active : archived).set(url, item);
   }
-  if (!context.all) for (const number of context.numbers) {
-    if (!seen.has(number)) plan.push({ number, result: 'ignored', reason: 'no active issue card' });
+  const plan = [...planIssues(context, active, archived, issues, openPulls),
+    ...planPulls(context, active, archived, pulls)];
+  // Print all decisions before writing. Each status write re-reads the live
+  // project and content, then verifies the result. No issues or PRs are changed.
+  console.log(JSON.stringify({ mode: context.apply ? 'reconcile' : 'audit', cards: p.items.totalCount,
+    archived: archived.size, ignored, plan }));
+  if (!context.apply) return plan;
+  const pending = plan.filter(row => row.result === 'pending');
+  for (const entry of pending) {
+    if (entry.add) cardMutation(command, addMutation, 'addProjectV2ItemById', { project: p.id, content: entry.add });
+    if (entry.unarchive) cardMutation(command, unarchiveMutation, 'unarchiveProjectV2Item', { project: p.id, item: entry.unarchive });
+    if (entry.archive) cardMutation(command, archiveMutation, 'archiveProjectV2Item', { project: p.id, item: entry.archive });
   }
-  if (context.all) for (const issue of issues) {
-    if (issue.state === 'open' && !seen.has(String(issue.number))) {
-      plan.push({ number: String(issue.number), result: 'ignored', reason: 'open issue missing active card; inspect native auto-add' });
-    }
-  }
-  // Print all decisions before writing. Each write re-reads the live project
-  // and issue, then verifies the result. No cards created or issues closed.
-  console.log(JSON.stringify({ mode: context.apply ? 'reconcile' : 'audit', cards: p.items.totalCount, plan }));
-  for (const entry of plan.filter(row => row.result === 'pending')) {
-    if (!context.apply) continue;
-    console.log(JSON.stringify(sync({ issue: entry.number, status: entry.to }, true, command,
-      { from: entry.from, requireChecked: entry.to === 'Done' })));
+  if (pending.some(entry => entry.add)) pause(settleMs);
+  for (const entry of pending) {
+    if (entry.archive || !entry.to) continue;
+    console.log(JSON.stringify(sync({ issue: entry.number, status: entry.to, pull: entry.pull }, true, command,
+      { from: entry.add ? [null, 'Backlog'] : entry.from, requireChecked: !entry.pull && entry.to === 'Done' })));
   }
   return plan;
 }
