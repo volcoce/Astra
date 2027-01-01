@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eventRequest, request, validateIssue, sync, referencedIssues, trustedPull, lifecyclePlan, acceptanceComplete, lifecycle, reconcile, pullPlan } from '../scripts/update-project-status.mjs';
+import { eventRequest, request, validateIssue, sync, referencedIssues, trustedPull, lifecyclePlan, acceptanceComplete, lifecycle, reconcile, pullPlan, milestonePlan } from '../scripts/update-project-status.mjs';
+
+// The fixtures' plans and ::warning:: lines must not reach the real workflow log.
+console.log = () => {};
 
 const repo = { full_name: 'volcoce/Astra' };
 const url = 'https://github.com/volcoce/Astra/issues/52';
@@ -155,8 +158,7 @@ test('lifecycle events are owner-only and target trusted base, audit never appli
 test('whole-board audit preserves explicit decisions and never writes', () => {
   const { command, calls } = mock({ initial: 'Ready' });
   const result = reconcile({ all: true, apply: false }, args => {
-    if (args[1].includes('/pulls?state=open')) return [[pull]];
-    if (args[1].includes('/pulls?state=closed')) return [];
+    if (args[1].includes('/pulls?')) return [[pull]];
     if (args[1].startsWith('repos/' + repo.full_name + '/issues?')) return [[open]];
     const response = command(args);
     const fields = response.data?.user?.projectV2?.fields?.nodes;
@@ -188,19 +190,24 @@ test('editing a PR reference includes the former card for reconciliation', () =>
 });
 
 // In-memory board: real cards, pages of two, and the native Backlog default on add.
-function board({ cards = [], pulls = [], issues = [] }) {
+function board({ cards = [], pulls = [], issues = [], stale = {} }) {
   const names = ['Backlog', 'Ready', 'In Progress', 'In Review', 'Blocked', 'Done'];
   const items = cards.map(([url, name, isArchived = false], i) => ({ id: 'I' + i, url, name, isArchived }));
   const writes = [];
   const command = args => {
     const path = args[1];
-    if (path.includes('/pulls?state=open')) return [pulls.filter(p => p.state === 'open')];
-    if (path.includes('/pulls?state=closed')) return pulls.filter(p => p.state === 'closed');
+    if (args[1] === '-X') {
+      const target = pulls.find(p => args[3].endsWith('/issues/' + p.number));
+      writes.push('milestone');
+      target.milestone = { number: Number(args[5].split('=')[1]) };
+      return { milestone: target.milestone };
+    }
+    if (path.includes('/pulls?')) return [pulls.map(p => ({ ...p, ...stale[p.number] }))];
     if (path.includes('/issues?')) return [issues];
     if (path.includes('/issues/')) {
       const number = Number(path.split('/').at(-1));
       const pr = pulls.find(p => p.number === number);
-      return pr ? { number, html_url: pr.html_url, state: pr.state, pull_request: { merged_at: pr.merged_at } }
+      return pr ? { number, html_url: pr.html_url, state: pr.state, milestone: pr.milestone, pull_request: { merged_at: pr.merged_at } }
         : issues.find(i => i.number === number);
     }
     const v = Object.fromEntries(args.slice(2).filter(a => a.includes('=')).map(a => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)]));
@@ -297,4 +304,28 @@ test('a newly opened issue gets its card', () => {
   const b = board({ issues: [issue] });
   reconcile(context, b.command, noPause);
   assert.deepEqual(b.state(), { 52: 'Backlog' });
+});
+
+test('a PR reopened after listing keeps its card', () => {
+  const pr = makePull(125);
+  const b = board({ pulls: [pr], cards: [[pr.html_url, 'In Review']], stale: { 125: { state: 'closed' } } });
+  reconcile(prEvent('closed', { ...pr, state: 'closed' }), b.command, noPause);
+  assert.deepEqual(b.state(), { 125: 'In Review' });
+});
+test('a PR takes the milestone of its first referenced issue, never replacing one', () => {
+  const issues = [{ ...open, milestone: null }, { ...open, number: 53, milestone: { number: 5, title: 'Rust' } }];
+  assert.equal(milestonePlan(makePull(1, { body: 'Refs #52, #53' }), issues).number, 5);
+  assert.equal(milestonePlan(makePull(1, { body: 'Refs #53', milestone: { number: 2 } }), issues), null);
+  assert.equal(milestonePlan(makePull(1, { body: 'Refs #53', state: 'closed' }), issues), null);
+  assert.ok(milestonePlan(makePull(1, { body: 'Refs #52' }), issues).missing);
+  assert.ok(milestonePlan(makePull(1), issues).missing);
+});
+test('opening a PR sets its milestone; a concurrent choice is kept', () => {
+  const issues = [{ ...open, milestone: { number: 5, title: 'Rust' } }];
+  for (const [chosen, expected] of [[undefined, 5], [{ number: 2 }, 2]]) {
+    const pr = makePull(125, { body: 'Refs #52', milestone: chosen });
+    const b = board({ pulls: [pr], issues, cards: [[url, 'In Review']], stale: { 125: { milestone: null } } });
+    reconcile(prEvent('opened', pr), b.command, noPause);
+    assert.equal(pr.milestone.number, expected);
+  }
 });

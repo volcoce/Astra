@@ -1,4 +1,5 @@
-// Deliberate and lifecycle status updates for the one ASTRA project. No issue or PR mutations.
+// Deliberate and lifecycle status updates for the one ASTRA project. The only
+// other write is a PR's missing milestone, copied from the issue it references.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -52,7 +53,7 @@ export function validateIssue(issue, status, number) {
 }
 
 function gh(args) {
-  return JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }));
+  return JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 }
 
 // Query a user-owned project directly. The generic gh project commands
@@ -306,6 +307,34 @@ function planIssues(context, active, archived, issues, openPulls) {
   return plan;
 }
 
+// A PR without a milestone takes the one of the first issue it references.
+// A milestone already chosen is never replaced.
+export function milestonePlan(pr, issues) {
+  if (pr.milestone || (pr.state !== 'open' && !pr.merged_at)) return null;
+  const referenced = referencedIssues(pr.body)
+    .map(number => issues.find(i => String(i.number) === number)).filter(Boolean);
+  const source = referenced.find(i => i.milestone);
+  return source ? { number: source.milestone.number, title: source.milestone.title, issue: String(source.number) }
+    : { missing: referenced.length ? 'referenced issue has no milestone' : 'no Refs line names an issue' };
+}
+
+function planMilestones(context, pulls, issues) {
+  const oldest = Date.now() - mergedPullDays * 24 * 60 * 60 * 1000;
+  return pulls.filter(trustedPull)
+    .filter(pr => context.all ? pr.state === 'open' || Date.parse(pr.merged_at) >= oldest
+      : String(pr.number) === context.pull)
+    .map(pr => ({ pull: String(pr.number), milestone: milestonePlan(pr, issues) }))
+    .filter(row => row.milestone);
+}
+
+function setMilestone({ pull, milestone }, command) {
+  const endpoint = 'repos/' + repo + '/issues/' + pull;
+  if (command(['api', endpoint]).milestone) return { result: 'conflict', pull, reason: 'milestone chosen after planning' };
+  const updated = command(['api', '-X', 'PATCH', endpoint, '-F', 'milestone=' + milestone.number]);
+  if (updated.milestone?.number !== milestone.number) throw Error('Milestone write could not be verified');
+  return { result: 'verified', pull, milestone: milestone.title, from: '#' + milestone.issue };
+}
+
 function planPulls(context, active, archived, pulls) {
   const oldest = Date.now() - mergedPullDays * 24 * 60 * 60 * 1000;
   const plan = [];
@@ -335,17 +364,19 @@ function cardMutation(command, query, name, variables) {
   }
 }
 
+function stillAbandoned(number, command) {
+  const live = command(['api', 'repos/' + repo + '/issues/' + number]);
+  return live.state === 'closed' && !live.pull_request?.merged_at;
+}
+
 function wait(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 export function reconcile(context, command = gh, pause = wait) {
   const p = readProject(command);
-  const openPulls = readAll(command, 'repos/' + repo + '/pulls?state=open&per_page=100');
-  // The latest 100 closed PRs cover every event and any run missed in between.
-  const closedPulls = command(['api', 'repos/' + repo + '/pulls?state=closed&sort=updated&direction=desc&per_page=100']);
-  if (!Array.isArray(closedPulls)) throw Error('Incomplete API listing');
-  const pulls = [...new Map([...openPulls, ...closedPulls].map(pr => [pr.html_url, pr])).values()];
+  const pulls = readAll(command, 'repos/' + repo + '/pulls?state=all&per_page=100');
+  const openPulls = pulls.filter(pr => pr.state === 'open');
   const issues = readAll(command, 'repos/' + repo + '/issues?state=all&per_page=100')
     .filter(i => !i.pull_request);
   const field = p.fields.nodes.find(f => f?.name === 'Status');
@@ -366,22 +397,29 @@ export function reconcile(context, command = gh, pause = wait) {
   }
   const plan = [...planIssues(context, active, archived, issues, openPulls),
     ...planPulls(context, active, archived, pulls)];
+  const milestones = planMilestones(context, pulls, issues);
   // Print all decisions before writing. Each status write re-reads the live
-  // project and content, then verifies the result. No issues or PRs are changed.
+  // project and content, then verifies the result. Issue and PR states never change.
   console.log(JSON.stringify({ mode: context.apply ? 'reconcile' : 'audit', cards: p.items.totalCount,
-    archived: archived.size, ignored, plan }));
+    archived: archived.size, ignored, milestones, plan }));
+  for (const row of milestones.filter(m => m.milestone.missing)) {
+    console.log('::warning::PR #' + row.pull + ' has no milestone: ' + row.milestone.missing);
+  }
   if (!context.apply) return plan;
   const pending = plan.filter(row => row.result === 'pending');
   for (const entry of pending) {
     if (entry.add) cardMutation(command, addMutation, 'addProjectV2ItemById', { project: p.id, content: entry.add });
     if (entry.unarchive) cardMutation(command, unarchiveMutation, 'unarchiveProjectV2Item', { project: p.id, item: entry.unarchive });
-    if (entry.archive) cardMutation(command, archiveMutation, 'archiveProjectV2Item', { project: p.id, item: entry.archive });
+    if (entry.archive && stillAbandoned(entry.number, command)) cardMutation(command, archiveMutation, 'archiveProjectV2Item', { project: p.id, item: entry.archive });
   }
   if (pending.some(entry => entry.add)) pause(settleMs);
   for (const entry of pending) {
     if (entry.archive || !entry.to) continue;
     console.log(JSON.stringify(sync({ issue: entry.number, status: entry.to, pull: entry.pull }, true, command,
       { from: entry.add ? [null, 'Backlog'] : entry.from, requireChecked: !entry.pull && entry.to === 'Done' })));
+  }
+  for (const row of milestones.filter(m => !m.milestone.missing)) {
+    console.log(JSON.stringify(setMilestone(row, command)));
   }
   return plan;
 }
