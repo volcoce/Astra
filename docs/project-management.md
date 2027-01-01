@@ -51,7 +51,7 @@ The [Project Status Sync workflow](../.github/workflows/project-status-sync.yml)
 
 Pull requests (owner-authored, same repository, targeting main):
 - A PR has no card of its own. It shows in the Linked pull requests field of the issues named in its `Refs` lines. A PR card found on the board is archived, which can be undone.
-- GitHub only creates that link from a closing keyword, so the workflow adds one line such as `Board link, the issue stays open: closes #52` below the `Refs` line. The repository setting Auto-close issues with merged linked pull requests must stay off; acceptance still decides when an issue closes.
+- GitHub only creates that link from a closing keyword, so the workflow adds one line such as `Board link, the issue stays open: closes #52` below the `Refs` line and rewrites that line when the `Refs` change. The repository setting Auto-close issues with merged linked pull requests must stay off; acceptance still decides when an issue closes.
 - A PR without a milestone takes the one of the first issue in its `Refs` lines that has one. A milestone already chosen is never replaced. When no milestone can be found the run shows a warning.
 - Whole-board runs complete open PRs and PRs merged in the last 14 days. PRs closed without merge are left alone.
 

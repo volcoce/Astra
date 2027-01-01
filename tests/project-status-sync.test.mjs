@@ -265,9 +265,36 @@ test('a PR gets a link to its issue, never a card', () => {
 });
 test('link text keeps the body, skips links already there and matches whole numbers', () => {
   assert.equal(linkedBody('a\r\nRefs #5 and #52\r\nb', ['5', '52']),
-    'a\r\nRefs #5 and #52\r\nBoard link, the issue stays open: closes #5, closes #52\nb');
+    'a\r\nRefs #5 and #52\r\nBoard link, the issue stays open: closes #5, closes #52\r\nb');
   assert.equal(linkedBody('Refs #5\nFixes #5', ['5']), null);
   assert.match(linkedBody('Refs #5\nCloses #52', ['5']), /closes #5$/m);
+});
+test('the board link follows the Refs lines and leaves author text alone', () => {
+  const linked = 'Refs #52\nBoard link, the issue stays open: closes #52\nFixes #7';
+  assert.equal(linkedBody(linked, ['52']), null);
+  assert.equal(linkedBody(linked.replace('Refs #52', 'Refs #53'), ['53']),
+    'Refs #53\nBoard link, the issue stays open: closes #53\nFixes #7');
+  assert.equal(linkedBody(linked.replace('Refs #52\n', ''), []), 'Fixes #7');
+  assert.equal(linkedBody('no reference', []), null);
+  assert.equal(linkedBody(null, []), null);
+});
+test('a card archived by a parallel run is accepted, any other archive failure is not', () => {
+  const pr = makePull(125);
+  for (const archivedElsewhere of [true, false]) {
+    const b = board({ pulls: [pr], cards: [[pr.html_url, 'Done']] });
+    let refused = false;
+    const command = args => {
+      if (args.some(a => a.includes('archiveProjectV2Item('))) {
+        if (archivedElsewhere) b.command(args);
+        refused = true;
+        return { data: { archiveProjectV2Item: { item: null } } };
+      }
+      return b.command(args);
+    };
+    const run = () => reconcile({ all: true, apply: true }, command, noPause);
+    if (archivedElsewhere) run(); else assert.throws(run, /card mutation/);
+    assert.equal(refused, true);
+  }
 });
 test('whole-board run archives PR cards, adds missing issues and links recent PRs', () => {
   const pulls = [makePull(109, { draft: true, body: 'Refs #52' }), makePull(105),
