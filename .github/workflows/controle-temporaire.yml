@@ -1,0 +1,23 @@
+name: Temporary device checklist run
+on:
+  push:
+    branches: [claude/project-thread-dqpv7q]
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        bars: [gestural, threebutton]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Run the test APK on an Android 16 emulator
+        run: bash controle/run.sh ${{ matrix.bars }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: controle-${{ matrix.bars }}
+          path: out/
